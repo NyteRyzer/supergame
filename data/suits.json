@@ -1,0 +1,28 @@
+{
+  "starter": ["keystone", "hard_hat", "night_shift"],
+  "order": ["keystone", "hard_hat", "night_shift", "rush_hour", "brownstone", "skylight", "greenhouse", "neon_noodle", "first_edition", "penthouse", "monument"],
+  "suits": {
+    "keystone": {"name": "Keystone", "price": 0, "blurb": "The one from the rooftop photo. Deco setbacks, copper gloves, a cape with a stepped hem.",
+      "main": "0f5c63", "second": "f6e7c8", "accent": "f2703a", "panels": ["p_tower"], "cape": "stepped", "capec": "f2703a", "mask": ["m_domino"], "maskc": "123f4a", "collar": true},
+    "hard_hat": {"name": "Hard Hat", "price": 0, "blurb": "Whatever was in the closet. Work hoodie, shop goggles and a bandana. It counts.", "style": "street", "top": "hoodie",
+      "main": "f2b632", "second": "3b4a5e", "accent": "4a3b33", "panels": [], "cape": "none", "mask": ["m_goggles", "m_lenses", "m_bandana"], "maskc": "3a3340", "lens": "7fe0d0"},
+    "night_shift": {"name": "Night Shift", "price": 0, "blurb": "Graphite, with a few windows still lit. For people who work late.",
+      "main": "2b2a3d", "second": "ffd35c", "accent": "4a4766", "emblem": false, "panels": ["p_windows"], "glow": ["second"], "cape": "none", "mask": ["m_cowl"], "maskc": "2b2a3d", "belt": "4a4766", "buckle": "ffd35c"},
+    "rush_hour": {"name": "Rush Hour", "price": 400, "blurb": "Taxi stripe, shoulder to hip. Reads well at two hundred miles an hour.",
+      "main": "33313f", "second": "f7b51d", "accent": "f7b51d", "panels": ["p_slash"], "emblem": false, "cape": "none", "mask": ["m_visor"], "maskc": "f7b51d", "boot": "f3eee0", "glove": "f3eee0"},
+    "brownstone": {"name": "Brownstone", "price": 550, "blurb": "Warm brick and limestone. Neighborhood hero, neighborhood colors.",
+      "main": "8f4a33", "second": "efe0c2", "accent": "3f5f4a", "panels": ["p_yoke"], "cape": "mantle", "capec": "3f5f4a", "mask": ["m_domino"], "maskc": "3f5f4a", "collar": true, "collarc": "efe0c2"},
+    "skylight": {"name": "Skylight", "price": 750, "blurb": "Glass-tower white with pale chevrons and a wraparound visor.",
+      "main": "eef2f0", "second": "5cc6d9", "accent": "2f3b57", "panels": ["p_chevron"], "emblem": false, "cape": "none", "mask": ["m_visor"], "maskc": "5cc6d9", "belt": "2f3b57"},
+    "greenhouse": {"name": "Greenhouse", "price": 900, "blurb": "Roof-garden greens with a lime seam from armpit to ankle.",
+      "main": "1f5a3c", "second": "b6e04a", "accent": "e9f2cf", "panels": ["p_side"], "cape": "split", "capec": "b6e04a", "mask": ["m_domino", "m_fins"], "maskc": "e9f2cf"},
+    "neon_noodle": {"name": "Neon Noodle", "price": 1200, "blurb": "Named after the best late-night counter on Fulton. The chevrons really do light up.",
+      "main": "3a1c4f", "second": "ff4fa0", "accent": "38e8d6", "panels": ["p_chevron", "p_side"], "glow": ["second", "accent"], "emblem": false, "cape": "none", "mask": ["m_visor"], "maskc": "38e8d6"},
+    "first_edition": {"name": "First Edition", "price": 1500, "blurb": "Newsprint and ink. You made the front page, so wear it.",
+      "main": "e6dfcd", "second": "26222f", "accent": "26222f", "panels": ["p_tower"], "emblem": true, "emblemx": "e6dfcd", "cape": "split", "capec": "26222f", "capein": "c23b2e", "mask": ["m_cowl"], "maskc": "26222f", "buckle": "c23b2e"},
+    "penthouse": {"name": "Penthouse", "price": 2000, "blurb": "Plum and champagne with a tailcoat cape. Overdressed for a robbery, and glad of it.",
+      "main": "4b2148", "second": "ecd9a8", "accent": "ecd9a8", "panels": ["p_yoke", "p_side"], "cape": "split", "capec": "4b2148", "capein": "d98a5b", "mask": ["m_domino"], "maskc": "ecd9a8", "collar": true},
+    "monument": {"name": "Monument", "price": 2800, "blurb": "Marble and verdigris. The city thinks it commissioned this one.",
+      "main": "d9d6cc", "second": "3f8f7a", "accent": "3f8f7a", "panels": ["p_tower", "p_side"], "cape": "stepped", "capec": "3f8f7a", "mask": ["m_cowl", "m_fins"], "maskc": "d9d6cc", "buckle": "b98a3e"}
+  }
+}
