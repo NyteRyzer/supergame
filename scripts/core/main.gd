@@ -31,7 +31,7 @@ func _title(t: Title) -> void:
 
 
 func begin(fresh: bool) -> void:
-	hero.eye.cine = []; hero.visible = true; hero.frozen = false; hero.revive(); hero.suited = false; hero.masked = false; hero.suit_id = Game.s.suit; hero.redress(); Game.playing = true; director_reset()
+	hero.eye.cine = []; hero.visible = true; hero.frozen = false; hero.revive(); hero.suited = false; hero.masked = false; hero.suit_id = Game.s.suit; hero.redress(); Game.fx.warm.call_deferred(); Game.playing = true; director_reset()
 	if fresh and Game.s.path == "hero": Game.s.tut = 2
 	if fresh and Game.s.home == "farmhouse": hero.global_position = Vector3(-5692, Plan.ground(-5692, -58) + .1, -58); hero.yaw = PI
 	elif fresh: var q: Vector3 = Plan.PLACES[Game.s.home].pos; hero.global_position = Vector3(q.x, .2, q.z + 2.0); hero.yaw = PI

@@ -175,7 +175,8 @@ func freeze(n: float) -> void:
 	ice += n * (.35 if kind in ["big", "shell"] else .12 if kind == "boss" else 1.0)
 	if ice >= 1.0:
 		_go(ICE); _free_slot(); _hide_line(); Sfx.at("freeze", center()); vel = Vector3.ZERO
-		_iced = MeshInstance3D.new(); var b := Mesher.new(); b.prism(Vector3(0, -.1, 0), Mesher.ngon(7, reach + .5), 2.3 if not metal else reach * 2.0 + .4, Color(.75, .93, .98), -1, 0, Color(.9, .98, 1), .62); _iced.mesh = b.mesh(); _iced.material_override = Fx.paint(Color(.72, .92, .98, .55), false); add_child(_iced)
+		Game.fx.facing(Fx.STAR, center(), 1.7 + reach, Fx.COLD, .28); Game.fx.glints(center(), 7, 1.0 + reach * .5, Fx.COLD, .36); Game.fx.spikes(Vector3(global_position.x, Plan.ground(global_position.x, global_position.z), global_position.z) if absf(global_position.y - Plan.ground(global_position.x, global_position.z)) < 1.0 else global_position, 1.3 + reach, 9, Color("ffffff"), Color("6fb7dd"), 4.5)
+		_iced = MeshInstance3D.new(); var b := Mesher.new(); b.prism(Vector3(0, -.1, 0), Mesher.ngon(7, reach + .5), 2.3 if not metal else reach * 2.0 + .4, Color(.75, .93, .98), -1, 0, Color(.9, .98, 1), .62); _iced.mesh = b.mesh(); _iced.material_override = Fx.ice(); add_child(_iced)
 		if anim: anim.pause()
 
 
@@ -197,6 +198,7 @@ func let_go(v: Vector3) -> void:
 func _fall(push: Vector3) -> void:
 	down = true; state = DOWN; t = 0.0; vel = push; hp = 0
 	if anim: anim.play("TurnOff" if anim.has_animation("TurnOff") else "Hit"); Game.fx.blast(center(), 1.4 if kind != "boss" else 5.0); Sfx.at("boom", center())
+	if rig: var z := Fx.Dizzy.new(); z.who = rig; rig.add_child(z); Game.fx.facing(Fx.DOTS, center(), 2.6, ["ffd23f"], .35, true, 0.0)
 	if _bar: _bar.queue_free(); _bar = null
 	var g := get_node_or_null("Gun"); if g: g.queue_free()
 	if _iced: _iced.queue_free()
@@ -221,7 +223,9 @@ func told(a: Array) -> void:
 
 
 func _follow(dt: float) -> void:
-	if down: _drift(dt); if t > 9.0: queue_free()
+	if down:
+		_drift(dt)
+		if t > 9.0: queue_free()
 	else: global_position = global_position.lerp(_to, 1.0 - exp(-12.0 * dt)) if global_position.distance_to(_to) < 25.0 else _to; _yaw = lerp_angle(_yaw, _to_yaw, 1.0 - exp(-12.0 * dt)); rotation.y = _yaw
 
 
@@ -255,7 +259,7 @@ func _physics_process(dt: float) -> void:
 			if t >= c.wind: _go(HIT); _strike(h)
 		HIT:
 			if kind == "shell" and t < .5: _move(_fwd() * 17.0 * dt); _bump_hero(h)
-			if kind in ["gun", "drone"] and _shots > 0 and t > .13: t = 0.0; _shots -= 1; _shoot(h)
+			if kind in ["gun", "drone", "boss"] and _shots > 0 and t > .13: t = 0.0; _shots -= 1; _shoot(h)
 			if t > (.5 if _shots <= 0 else 9.0): _go(CHASE); _free_slot(); _wait = randf_range(.7, 1.7)
 		FLEE:
 			_look_at(p + (p - (h.global_position if h else Vector3.ZERO)), dt, 6.0); _move(_fwd() * 7.0 * dt)
@@ -309,7 +313,9 @@ func _strike(h: Hero) -> void:
 		"shell": Sfx.at("dash", center())
 		"boss":
 			var d := h.global_position.distance_to(global_position)
-			if d < 9.5: Game.fx.ring(global_position + Vector3(0, .3, 0), 9.0, Color("ff6a4a")); Game.fx.crack(global_position, 4.0); Sfx.at("slam", center()); h.shake(.6); if h.global_position.y - global_position.y < 3.5: h.hurt(c.dmg, center(), 14.0)
+			if d < 9.5:
+				Game.fx.quake(global_position, 9.0, ["d9342b", "ff6a4a", "fff8d8"]); Sfx.at("slam", center()); h.shake(.6)
+				if h.global_position.y - global_position.y < 3.5: h.hurt(c.dmg, center(), 14.0)
 			else: _shots = 4; _shoot(h)
 		_:
 			var to := h.chest() - center()
@@ -325,7 +331,7 @@ func _bump_hero(h: Hero) -> void:
 func _shoot(h: Hero) -> void:
 	var from := center() + _fwd() * (reach + .3) + Vector3(0, .25 if not metal else 0.0, 0)
 	var d := (h.chest() + h.velocity * .06 - from).normalized() + Vector3(randf_range(-.03, .03), randf_range(-.02, .02), randf_range(-.03, .03))
-	Shot.fire(from, d.normalized() * (58.0 if kind == "gun" else 40.0), c.dmg if kind != "boss" else 10.0, metal); Sfx.at("shot" if kind == "gun" else "zap", from); Game.fx.puff(from, 2, Color("ffd23f"), .22, 1.0)
+	Shot.fire(from, d.normalized() * (58.0 if kind == "gun" else 40.0), c.dmg if kind != "boss" else 10.0, metal); Sfx.at("shot" if kind == "gun" else "zap", from); Game.fx.facing(Fx.STAR, from, .55, Fx.HOT if kind == "gun" else ["b3266b", "ff5a8a", "fff0f6"], .10, false, .15); Game.fx.puff(from, 1, Color("efe6d6"), .22, 1.0)
 
 
 func _free_slot() -> void:

@@ -3,7 +3,7 @@ class_name Options
 
 static func fill(c: VBoxContainer) -> void:
 	slide(c, "Music", "music", 0, 1); slide(c, "Sound", "sfx", 0, 1); slide(c, "Look speed", "sens", .3, 2.5)
-	flip(c, "Invert look up and down", "invert"); flip(c, "Camera shake", "shake"); flip(c, "Controller and phone rumble", "rumble")
+	flip(c, "Invert look up and down", "invert"); flip(c, "Camera shake", "shake"); flip(c, "Flash the page black and white on big hits", "flash"); flip(c, "Controller and phone rumble", "rumble")
 	var r := Ink.row(10); c.add_child(r); r.add_child(Ink.label("Graphics", 18)); var b := Ink.button(["Low", "Medium", "High"][Game.opts.quality], func() -> void: pass, 17); r.add_child(b)
 	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; Game.opts.auto_q = false; b.text = ["Low", "Medium", "High"][Game.opts.quality]; apply(); Game.save_opts())
 	c.add_child(Ink.label("TOUCH CONTROLS", 22, true, Ink.TEAL)); slide(c, "Button size", "t_size", .7, 1.6); slide(c, "Button visibility", "t_alpha", .15, 1); slide(c, "Touch look speed", "t_sens", .3, 2.5); flip(c, "Left-handed layout", "t_left")

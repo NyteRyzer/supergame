@@ -13,6 +13,16 @@ func _ready() -> void:
 		for i in 400: await get_tree().process_frame
 		print("COST without %-9s %.2f ms a frame" % [k, (Time.get_ticks_usec() - t) / 400000.0])
 		if n: n.process_mode = mode
+	# a brawl, far busier than any real one: ten hits and a slam every second, with both rays going
+	var b := Time.get_ticks_usec(); var most := 0; var worst := 0.0
+	for i in 400:
+		var a := Time.get_ticks_usec()
+		if i % 6 == 0: Game.fx.word("heavy", h.chest() + h.fwd() * 2.0, 1.2); Game.fx.hit(h.chest() + h.fwd(), 1.9, Fx.HOT, true)
+		if i % 60 == 0: Game.fx.quake(h.global_position, 10.0, Fx.HOT); Game.fx.blast(h.chest() + h.fwd() * 5.0, 3.0)
+		if i % 12 == 0: Game.fx.ghost(h.rig, Color.WHITE)
+		h._draw_heat(h.global_position + h.fwd() * 9.0, Vector3.UP, 1.0 / 60.0); worst = maxf(worst, (Time.get_ticks_usec() - a) / 1000.0)
+		await get_tree().process_frame; most = maxi(most, Game.fx.get_child_count())
+	print("COST effects %.2f ms a frame in a wild brawl, worst single frame %.1f, %d shapes at once" % [(Time.get_ticks_usec() - b) / 400000.0, worst, most])
 	# crossing the city at the speed of sound
 	h.global_position = Vector3(-702, 40, 44)
 	for i in 240: h.velocity = Vector3.ZERO; await get_tree().process_frame

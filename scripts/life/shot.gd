@@ -29,6 +29,6 @@ func _physics_process(dt: float) -> void:
 				h.hurt(dmg, a, 1.0); queue_free(); return
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 3))
 	if not hit.is_empty() or b.y < Plan.ground(b.x, b.z) or age > 2.0:
-		if age < 2.0: Game.fx.puff(b, 2, Color("d8cfc4"), .2, 1.5)
+		if age < 2.0: Game.fx.puff(b, 1, Color("d8cfc4"), .2, 1.5); Game.fx.sparks(b, 3, 6.0, Color("ffd23f"))
 		queue_free(); return
 	global_position = b

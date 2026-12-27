@@ -7,6 +7,9 @@ uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec3 ink_color : source_color = vec3(0.075, 0.055, 0.11);
 uniform float width = 1.6;
 uniform float impact : hint_range(0.0, 1.0) = 0.0;   // inverted two-tone hit frame
+uniform float hit : hint_range(0.0, 1.0) = 0.0;      // wedges of ink rushing out of a hit
+uniform vec2 hit_at = vec2(0.5);
+uniform float hit_seed = 0.0;
 uniform float speed : hint_range(0.0, 1.0) = 0.0;    // radial speed lines
 uniform vec3 speed_tint : source_color = vec3(1.0);
 uniform vec2 focus = vec2(0.5);
@@ -50,6 +53,12 @@ void fragment() {
 		float lum = dot(col, vec3(0.35, 0.5, 0.15));
 		vec3 two = mix(vec3(1.0, 0.97, 0.88), vec3(0.06, 0.03, 0.10), step(0.30, lum) * (1.0 - edge));
 		col = mix(col, two, impact);
+	}
+	if (hit > 0.01) {
+		vec2 q = (SCREEN_UV - hit_at) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
+		float ang = (atan(q.y, q.x) / 6.28318 + 0.5) * 44.0; float h = fract(sin(floor(ang) * 91.7 + hit_seed * 57.0) * 4375.5);
+		float open = length(q) - 0.24 - h * 0.30 - (1.0 - hit) * 0.9;      // they fly off the edge of the page
+		if (h > 0.38 && abs(fract(ang) - 0.5) < clamp(open * 0.9, 0.0, 0.40)) { col = impact > 0.01 ? vec3(1.0, 0.82, 0.25) : ink_color; }
 	}
 	if (blue > 0.01) {
 		vec2 cell = abs(fract(FRAGCOORD.xy / 48.0) - 0.5);

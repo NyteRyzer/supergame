@@ -6,6 +6,7 @@ enum { HELD, FLY, REST }
 const LONG := ["lamp", "signal", "tree_a", "tree_b", "maple_a", "maple_b", "maple_c", "pine_a", "pine_b"]
 static var all: Array[Heavy] = []
 
+var _tail: Fx.Trail
 var kind := "sedan"
 var tint := Color.WHITE
 var id := -1                 # where it came from in the scenery, so it can go back
@@ -54,6 +55,8 @@ func _physics_process(dt: float) -> void:
 		if age > 40.0: _go_home()
 		return
 	if state != FLY: return
+	if _tail == null and vel.length() > 14.0: _tail = Fx.Trail.new(); add_child(_tail); _tail.on = true; _tail.life = .34; _tail.wide = .75 if is_car() else .28; _tail.ink = Color("ffd23f")
+	if _tail: _tail.feed(global_position - vel.normalized() * r * .85, dt)
 	vel.y -= 20.0 * dt
 	mid.rotate_x(spin.x * dt); mid.rotate_z(spin.z * dt); mid.rotate_y(spin.y * dt)
 	var a := global_position; var b := a + vel * dt; var nn := Vector3.ZERO
@@ -85,7 +88,8 @@ func _crash(nn: Vector3) -> void:
 	if sp > 9.0 and _bounces < 3:
 		Game.fx.word("metal" if is_car() or kind in ["lamp", "signal", "hydrant", "mailbox", "trash", "newsbox", "bench"] else "land", p + nn * 1.5 + Vector3(0, 1.4, 0), 1.0 if _bounces else 1.4)
 		Game.fx.puff(p, 10, Color("d8cfc4"), .9, 5.0); Game.fx.chunks(p, 8, tint if tint != Color.WHITE else Color("8d8794"), .2, 9.0)
-		if nn.y > .8 and _bounces == 0 and is_car(): Game.fx.crack(Vector3(p.x, Plan.ground(p.x, p.z), p.z), 3.4)
+		if nn.y > .8 and _bounces == 0 and is_car(): Game.fx.quake(Vector3(p.x, Plan.ground(p.x, p.z), p.z), 6.0, Fx.STEEL)
+		elif is_car(): Game.fx.sparks(p, Fx.much(14), 12.0, Color("ffd23f"), nn, 70.0)
 		Sfx.at("crash" if is_car() else "clank", p)
 		if _bounces == 0: Foe.blast(p, r + 2.5, 26.0 * power, 9.0)
 		if Game.hero: Game.hero.shake(clampf(24.0 / maxf(p.distance_to(Game.hero.global_position), 8.0), 0, .8))
@@ -93,6 +97,7 @@ func _crash(nn: Vector3) -> void:
 	vel = vel.bounce(nn) * .38; spin *= .55
 	if vel.length() < 4.0 or _bounces > 5:
 		state = REST; age = 0.0
+		if _tail: _tail.queue_free(); _tail = null
 		var f := mid.global_basis.z; f.y = 0
 		var yaw := atan2(f.x, f.z)
 		var flat := Vector3(0 if absf(mid.global_basis.y.y) > .3 else PI * .5, yaw, 0) if not is_long() else Vector3(PI * .5, yaw, 0)

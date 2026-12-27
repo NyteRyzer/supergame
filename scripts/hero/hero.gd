@@ -66,11 +66,16 @@ var _seen_t := 99.0          # since the last citation
 var _use_t := 0.0            # since sustained power use was last noticed
 var _wind := 0.0
 var _coyote := 0.0
-var _heat: MeshInstance3D
+var _fx_t := 0.0
 var _breath: CPUParticles3D
 var _near := {}              # what F would grab
 var _near_t := 0.0
 var _streaks: Array = []
+var _trails := {}            # limb: the ribbon behind it
+var _ghost_t := 0.0
+var _beams: Array = []
+var _glare: Array = []
+var _cold: MeshInstance3D
 var _cd := {}
 var _load_warn := 0.0
 
@@ -302,10 +307,11 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 	velocity.x = flat.x; velocity.z = flat.z
 	if act in ["jab", "cross", "kick", "upper", "heavy"] and is_instance_valid(_target): _lunge(dt, 1.35)
 	velocity.y -= 22.0 * dt
+	var fell := -velocity.y
 	move_and_slide()
 	var was := mode
 	if _floor():
-		if was == AIR: _touch_down(0.0)
+		if was == AIR: _touch_down(fell if not Plan.is_water(global_position.x, global_position.z) else 0.0)
 		mode = WALK; _coyote = .12
 		velocity.y = minf(velocity.y, 0.0)
 	else:
@@ -328,7 +334,8 @@ func take_off() -> void:
 	if indoors or mode == KO: return
 	mode = FLY; power("flight"); boost_k = 0.0
 	if velocity.y < 6.0: velocity.y = 9.0
-	Game.fx.ring(global_position + Vector3(0, .1, 0), 3.0); Game.fx.puff(global_position, 8, Color("efe6d6"), .6, 5.0); Sfx.play("takeoff")
+	Game.fx.ring(global_position + Vector3(0, .1, 0), 3.0); Game.fx.flare(global_position, Vector3.UP, 4.5, 1.4, .5, ["fffaf0", "fffaf0", "ffffff"], .4); Sfx.play("takeoff")
+	if global_position.y - Plan.ground(global_position.x, global_position.z) < 3.0: Game.fx.dust(global_position, 3.0)
 
 
 func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
@@ -354,7 +361,7 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if boosting and boost_k < .05 and charge < 8.0: boosting = false
 	if boosting and charge > 0.0:
 		if boost_k < .05:
-			Game.fx.ring(global_position + Vector3(0, 1, 0), 9.0, Color("fffaf0"), f, .5, .14); Game.fx.word("sonic", global_position - f * 3.0, 1.5); Sfx.play("sonic"); shake(.6); Game.crowd_look(global_position)
+			Game.fx.sonic(self, chest(), f, colours()); Game.fx.word("sonic", global_position - f * 3.0, 1.5); Sfx.play("sonic"); shake(.6); Game.crowd_look(global_position); if eye: eye.kick(.9)
 		boost_k = move_toward(boost_k, 1.0, dt * 3.5); charge -= h.boost_cost * dt * (.7 if Game.tier("flight") >= 3 else 1.0)
 	else: boost_k = move_toward(boost_k, 0.0, dt * 1.6)
 	top = lerpf(top, h.boost * mul, boost_k)
@@ -372,7 +379,7 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if get_slide_collision_count() > 0 and before.length() > 60.0:
 		var n := get_slide_collision(0).get_normal()
 		if before.normalized().dot(n) < -.6:
-			Game.fx.puff(global_position + Vector3(0, 1, 0), 14, Color("d8cfc4"), 1.0, 7.0); Game.fx.word("land", global_position + n * 2, 1.4); shake(.8); Sfx.play("crash"); velocity = n * 9.0; boost_k = 0.0; charge = minf(charge + 10, h.load_max)
+			Game.fx.puff(global_position + Vector3(0, 1, 0), 14, Color("d8cfc4"), 1.0, 7.0); Game.fx.word("land", global_position + n * 2, 1.4); Game.fx.mark(global_position + Vector3(0, 1, 0) - n * .36, n, 2.4, ["6a6280", "2b2440"], 14.0); Game.fx.ring(chest(), 5.0, Color("fffaf0"), n); Game.fx.chunks(chest() + n, Fx.much(14), Color("b9ad9c"), .24, 9.0); shake(.8); Sfx.play("crash"); velocity = n * 9.0; boost_k = 0.0; charge = minf(charge + 10, h.load_max)
 	var g := Plan.ground(global_position.x, global_position.z)
 	var water := Plan.is_water(global_position.x, global_position.z)
 	if water and global_position.y < Plan.SEA + .6: global_position.y = Plan.SEA + .6; velocity.y = maxf(velocity.y, 0)
@@ -402,10 +409,9 @@ func _touch_down(speed: float) -> void:
 	if _slam: _slam_hit(); return
 	if speed > 26.0:
 		_land_t = 0.0; shake(.6); Sfx.play("land"); Game.fx.word("land", global_position + Vector3(0, 1.8, 0) + fwd(), 1.0)
-		Game.fx.ring(global_position + Vector3(0, .15, 0), 6.0); Game.fx.puff(global_position, 14, Color("efe6d6"), .9, 7.0)
-		if Plan.in_city(global_position) and global_position.y < 1.0: Game.fx.crack(global_position, 2.6)
+		Game.fx.quake(global_position, 6.0 + clampf(speed - 26.0, 0, 60) * .05, ["8d7fa8", "e6dccb", "fffaf0"], Plan.in_city(global_position) and global_position.y < 1.0); if eye: eye.kick(.6)
 		velocity = Vector3.ZERO; act = ""
-	elif speed > 6.0: Game.fx.puff(global_position, 5, Color("efe6d6"), .45, 3.0); _land_t = .25; Sfx.play("step")
+	elif speed > 6.0: Game.fx.dust(global_position, 1.6, Color("efe6d6"), 12); _land_t = .25; Sfx.play("step")
 	Game.bump("landings")
 
 
@@ -419,7 +425,7 @@ func dodge() -> void:
 	var mv := Input.get_vector("left", "right", "fwd", "back")
 	var d := eye.flat() * Vector3(mv.x, 0, mv.y)
 	if d.length() < .2: d = eye.flat() * Vector3(1 if randf() < .5 else -1, 0, 0)
-	_dodge_dir = d.normalized(); _dodge = .24; act = ""; Sfx.play("dash"); Game.fx.puff(global_position + Vector3(0, .4, 0), 5, Color("efe6d6"), .45, 3.0)
+	_dodge_dir = d.normalized(); _dodge = .24; act = ""; Sfx.play("dash"); Game.fx.puff(global_position + Vector3(0, .4, 0), 5, Color("efe6d6"), .45, 3.0); _ghost_t = 0.0
 
 
 # ------------------------------------------------------------------ fighting
@@ -498,9 +504,9 @@ func _punch() -> void:
 func _landed(p: Vector3, heavy: bool, metal := false) -> void:
 	charge = minf(charge + (9.0 if heavy else 5.0), Rules.bal().hero.load_max)
 	if heavy:
-		Game.fx.word("metal" if metal else "heavy", p + Vector3(0, .7, 0), 1.25); Game.fx.ring(p, 2.6, Color("fff3c0"), fwd()); Game.fx.puff(p, 6, Color("fff3dc"), .4, 6.0); shake(.55); eye.impact(); Game.hitstop(.085); Sfx.play("hit_heavy")
+		Game.fx.word("metal" if metal else "heavy", p + Vector3(0, 1.35, 0), 1.25, true); Game.fx.hit(p, 1.9, Fx.STEEL if metal else Fx.HOT, metal); Game.fx.puff(p, Fx.much(6), Color("fff3dc"), .4, 6.0); shake(.55); eye.impact(1.0, p); Game.hitstop(.085); Sfx.play("hit_heavy")
 	else:
-		Game.fx.word("metal" if metal else "light", p + Vector3(randf_range(-.4, .4), .7, 0), .8); shake(.2); Game.hitstop(.035); Sfx.play("clank" if metal else "hit")
+		Game.fx.word("metal" if metal else "light", p + Vector3(randf_range(-.5, .5), 1.1, 0), .8, true); Game.fx.hit(p, 1.0, Fx.STEEL if metal else Fx.HOT, metal); eye.kick(.3); shake(.2); Game.hitstop(.035); Sfx.play("clank" if metal else "hit")
 
 
 func shockfront() -> void:
@@ -512,10 +518,12 @@ func shockfront() -> void:
 	f = f.normalized(); yaw = atan2(-f.x, -f.z); rotation.y = yaw
 	await get_tree().create_timer(.2).timeout
 	var o := chest() + f * .8; var reach := Game.stat("wave", "reach"); var pw := Game.stat("wave", "power")
-	shake(.5); Game.fx.word("KRA-WOOM!", o + f * 3.0, 1.4)
+	shake(.5); Game.fx.word("KRA-WOOM!", o + f * 3.0 + Vector3(0, 2.2, 0), 1.3)
 	for i in 4:
 		Game.fx.ring(o + f * (1.5 + i * reach * .22), 2.0 + i * 1.7, Color("fffaf0") if i % 2 == 0 else Color("8fdbe0"), f, .30 + i * .07, .16)
-	Game.fx.puff(o + f * 4.0, 12, Color("e6fbf6"), .8, 12.0)
+	Game.fx.flare(o, f, reach * .95, .5, reach * .36, ["8fdbe0", "c8f0f4", "ffffff"], .55); Game.fx.facing(Fx.STAR, o, 1.9, ["3f9fd0", "a6e4f4", "ffffff"], .22); Game.fx.bubble(o + f * 1.5, 5.0, "dff6fb", .4)
+	Game.fx.sparks(o, Fx.much(22), reach * 2.2, Color("fffaf0"), f, 24.0); if o.y - Plan.ground(o.x, o.z) < 3.0: Game.fx.dust(global_position + Vector3(f.x, 0, f.z) * 3.0, 4.5)
+	eye.kick(.7)
 	for e: Foe in Foe.all.duplicate():
 		var to := e.center() - o; var d := to.length()
 		if e.down or d > reach or (d > 2.0 and to.normalized().dot(f) < .72): continue
@@ -530,14 +538,14 @@ func cornerstone() -> void:
 	power("slam"); _slam = true; act = ""
 	if mode == WALK: velocity.y = 15.0; mode = AIR; _coyote = 0; Sfx.play("takeoff"); await get_tree().create_timer(.42).timeout
 	if mode == KO: return
-	mode = AIR; velocity = Vector3(velocity.x * .2, -78.0, velocity.z * .2) + fwd() * 6.0; Sfx.play("dive")
+	mode = AIR; velocity = Vector3(velocity.x * .2, -78.0, velocity.z * .2) + fwd() * 6.0; Sfx.play("dive"); Game.fx.bubble(chest(), 3.5, "fffaf0", .3); Game.fx.ring(chest(), 4.0, Color("ffd23f"), Vector3.UP, .35)
 
 
 func _slam_hit() -> void:
 	_slam = false; _land_t = 0.0; velocity = Vector3.ZERO
 	var reach := Game.stat("slam", "reach"); var pw := Game.stat("slam", "power"); var p := global_position
-	Game.fx.word("GA-THOOM!", p + Vector3(0, 2.4, 0), 1.8); Game.fx.ring(p + Vector3(0, .2, 0), reach, Color("fffaf0"), Vector3.UP, .5); Game.fx.ring(p + Vector3(0, .3, 0), reach * .7, Color("ffd23f"), Vector3.UP, .4)
-	Game.fx.crack(p, reach * .6); Game.fx.puff(p, 20, Color("d8cfc4"), 1.3, 11.0); Game.fx.chunks(p, 18, Color("8d8794"), .35, 14.0); shake(1.0); eye.impact(); Sfx.play("slam")
+	Game.fx.word("GA-THOOM!", p + Vector3(0, 2.4, 0), 1.8); Game.fx.quake(p, reach, ["f2703a", "ffd23f", "fff8d8"])
+	Game.fx.facing(Fx.STAR, p + Vector3(0, 1, 0), 4.0, Fx.HOT, .3, false, 0.0); Game.fx.bubble(p, reach * .7, "ffd23f", .4); shake(1.0); eye.impact(1.0, p + Vector3(0, 1, 0)); Sfx.play("slam")
 	for e: Foe in Foe.all.duplicate():
 		var to := e.global_position - p; var d := to.length()
 		if e.down or d > reach + e.reach: continue
@@ -549,12 +557,13 @@ func _slam_hit() -> void:
 
 # ------------------------------------------------------------------ eyes, breath, x-ray
 func _powers_fx() -> void:
-	_heat = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(.07, .07, 1); _heat.mesh = b; _heat.material_override = Fx.paint(Color("ff5a2a")); _heat.top_level = true; _heat.visible = false; _heat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_heat)
-	var h2 := _heat.duplicate() as MeshInstance3D; h2.name = "Heat2"; h2.top_level = true; add_child(h2)
-	var core := MeshInstance3D.new(); core.name = "Core"; var b2 := BoxMesh.new(); b2.size = Vector3(.18, .18, 1); core.mesh = b2; core.material_override = Fx.paint(Color(1, .82, .25, .5), false); core.top_level = true; core.visible = false; core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(core)
-	_breath = CPUParticles3D.new(); _breath.emitting = false; _breath.amount = 70; _breath.lifetime = .55; _breath.local_coords = false; _breath.top_level = true
+	for i in 2:
+		var b := Fx.Beam.new(Fx.HOT); add_child(b); _beams.append(b)
+		var g := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(2, 2); g.mesh = q; var m := Fx.ink_of(["ff5a2a", "ff9a2a", "fffbe6"]); m.set_shader_parameter("kind", Fx.GLINT); m.set_shader_parameter("k", .5); g.material_override = m; g.top_level = true; g.visible = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g); _glare.append(g)
+	_cold = MeshInstance3D.new(); _cold.mesh = Fx.cone(.03); var cm := Fx.ink_of(["8fd3ea", "bfeaf6", "ffffff"], true); cm.set_shader_parameter("kind", Fx.FLARE); _cold.material_override = cm; _cold.top_level = true; _cold.visible = false; _cold.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_cold)
+	_breath = CPUParticles3D.new(); _breath.emitting = false; _breath.amount = 60; _breath.lifetime = .55; _breath.local_coords = false; _breath.top_level = true
 	var s := SphereMesh.new(); s.radius = .5; s.height = 1; s.radial_segments = 7; s.rings = 4; _breath.mesh = s; _breath.material_override = Fx.paint(Color("dff6fb")); _breath.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_breath.direction = Vector3.FORWARD; _breath.spread = 13; _breath.gravity = Vector3.ZERO; _breath.scale_amount_min = .3; _breath.scale_amount_max = .8
+	_breath.direction = Vector3.FORWARD; _breath.spread = 13; _breath.gravity = Vector3.ZERO; _breath.scale_amount_min = .06; _breath.scale_amount_max = .34
 	var cv := Curve.new(); cv.add_point(Vector2(0, .25)); cv.add_point(Vector2(.7, 1.3)); cv.add_point(Vector2(1, 0)); _breath.scale_amount_curve = cv; add_child(_breath)
 
 
@@ -567,12 +576,34 @@ func _aim_point(reach: float) -> Dictionary:
 		if d < reach and to.normalized().dot(f) > bs - .06 * clampf(4.0 / maxf(d, 1.0), 0, 1): best = e; bs = to.normalized().dot(f)
 	if best: return {"p": best.center(), "foe": best}
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + f * reach, 3))
-	if not hit.is_empty(): return {"p": hit.position, "body": hit.collider}
-	var p := o + f * reach
+	if not hit.is_empty(): return {"p": hit.position, "body": hit.collider, "n": hit.normal}
+	var p := o + f * reach; var out := {}
 	if f.y < -.01:
 		var g := Plan.ground(p.x, p.z); var k := (g - o.y) / (f.y * reach)
-		if k > 0.0 and k < 1.0: p = o + f * reach * k
-	return {"p": p}
+		if k > 0.0 and k < 1.0: p = o + f * reach * k; out.n = Vector3.UP
+	out.p = p; return out
+
+
+func _show_powers() -> void:
+	for n: Node3D in _beams + _glare: n.visible = beam == "heat"
+	_breath.emitting = beam == "frost"; _cold.visible = beam == "frost"
+
+
+## Two ragged rays from the eyes, and what they do to whatever they land on. n is the way that surface faces, if it can be scorched.
+func _draw_heat(p: Vector3, n: Vector3, dt: float) -> void:
+	var c3 := get_viewport().get_camera_3d()
+	if c3 == null: return
+	var cam := c3.global_basis; var hd := rig.bone_global(Rig.HEAD); var eyes := hd * Vector3(0, .13, -.15); var far := chest().distance_to(p)
+	for i in 2:
+		var o: Vector3 = eyes + hd.basis.x * (.045 if i else -.045); _beams[i].aim(o, p + cam.x * (.05 if i else -.05), .05, .08 + far * .014)
+		_glare[i].global_transform = Transform3D(cam.scaled_local(Vector3.ONE * randf_range(.14, .24)), o - hd.basis.z.normalized() * .03)
+	_fx_t -= dt
+	if _fx_t > 0.0: return
+	_fx_t = .055; var on := n if n != Vector3.ZERO else (chest() - p).normalized()
+	Game.fx.facing(Fx.STAR, p, (.42 + far * .022) * randf_range(.8, 1.25), Fx.HOT, .12, far > 12.0, .3); Game.fx.sparks(p + on * .1, Fx.much(5), 9.0, Color("ffd23f" if randf() < .5 else "ff8a1f"), on, 55.0)
+	if randf() < .35: Game.fx.puff(p, 1, Color("5a5468"), .3, 1.5, 3.0)
+	if randf() < .3: Game.fx.facing(Fx.DOTS, p, 1.3 + far * .03, ["ff9a2a"], .22, true, 0.0)
+	if n != Vector3.ZERO: Game.fx.mark(p, n, .55, ["ff8a1f", "17121f"], 7.0)
 
 
 func _sustain(dt: float, busy_now: bool) -> void:
@@ -586,30 +617,37 @@ func _sustain(dt: float, busy_now: bool) -> void:
 					if Input.is_action_just_pressed(id): Game.say("%s is not unlocked yet. Learn it on your phone under Powers." % Rules.bal().powers[id].name, "note")
 				elif charge > 1.0 or (was == id and charge > 0.0): beam = id
 	if beam != "":
+		emote = ""
 		charge -= Game.stat(beam, "drain") * dt; power(beam, true)
 		if was != beam: Sfx.play("beam" if beam == "heat" else "breath"); power(beam)
 		if mode == WALK or velocity.length() < 12.0: _face(eye.forward(), dt, 16.0)
 	var hz := beam == "heat"
-	for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]: n.visible = hz
-	_breath.emitting = beam == "frost"
+	_show_powers()
 	if hz:
-		var a := _aim_point(90.0); var p: Vector3 = a.p; var hd := rig.bone_global(Rig.HEAD); var eyes := hd * Vector3(0, .13, -.15)
-		var i := 0
-		for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]:
-			var o: Vector3 = eyes + hd.basis.x * float([-.045, .045, 0.0][i]); var l := maxf(o.distance_to(p), .1)
-			n.global_transform = Transform3D(Basis.looking_at((p - o) / l, Vector3.UP if absf((p - o).normalized().y) < .99 else Vector3.RIGHT).scaled_local(Vector3(1 + sin(_t * 60) * .25, 1 + sin(_t * 60) * .25, l)), (o + p) * .5); i += 1
-		if randf() < dt * 22: Game.fx.puff(p, 2, Color(["ffd23f", "ff8a3c", "5a5468"][randi() % 3]), .28, 2.5, 2.0)
+		var a := _aim_point(90.0); var p: Vector3 = a.p
+		_draw_heat(p, a.get("n", Vector3.ZERO) if not a.get("body") is Car else Vector3.ZERO, dt)
 		if a.has("foe"): a.foe.burn(Game.stat("heat", "dps") * dt)
 		elif a.has("body") and a.body is Car: a.body.cook(Game.stat("heat", "dps") * dt)
 		if Game.director: Game.director.heat(p, dt)
 	if beam == "frost":
+		_fx_t -= dt; if _fx_t < 0.0: _fx_t = .11; _rime()
 		var f := eye.forward(); var reach := Game.stat("frost", "reach"); var o := rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2)
 		_breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP if absf(f.y) < .99 else Vector3.RIGHT), o); _breath.initial_velocity_min = reach * 1.6; _breath.initial_velocity_max = reach * 2.1
+		Fx.cone_to(_cold, o + f * .1, f, reach, reach * .2)
 		for e: Foe in Foe.all:
 			var to := e.center() - o; var d := to.length()
 			if not e.down and d < reach and to.normalized().dot(f) > .86: e.freeze(Game.stat("frost", "rate") * dt)
 		if Game.traffic: Game.traffic.chill(o, f, reach, Game.stat("frost", "rate") * dt)
 		if Game.director: Game.director.chill(o, f, reach, Game.stat("frost", "rate") * dt)
+
+
+## Frost settles wherever the breath lands.
+func _rime() -> void:
+	var a := _aim_point(Game.stat("frost", "reach")); var p: Vector3 = a.p
+	Game.fx.facing(Fx.GLINT, p + Vector3(randf_range(-1, 1), randf_range(0, 1.4), randf_range(-1, 1)), randf_range(.2, .5), Fx.COLD, .4)
+	if a.has("n") and not a.get("body") is Car:
+		Game.fx.mark(p, a.n, randf_range(1.0, 1.7), ["dff6fb", "8fd3ea"], 8.0)
+		if a.n.y > .7 and randf() < .4: Game.fx.spikes(p, randf_range(.7, 1.2), 7, Color("ffffff"), Color("6fb7dd"), 4.0)
 
 
 func blueprint() -> void:
@@ -673,7 +711,9 @@ func _strong_enough(kind: String) -> bool:
 
 func _take_up(h: Heavy) -> void:
 	held = h; h.state = Heavy.HELD; h.age = 0.0; power("strength"); act = ""; _t_lift = 0.0; _lift_from = h.global_position
-	Game.fx.word("grab", h.global_position + Vector3(0, 2.0, 0), .9); Game.fx.puff(Vector3(h.global_position.x, global_position.y, h.global_position.z), 8, Color("d8cfc4"), .6, 4.0); shake(.3); Sfx.play("lift"); Game.bump("lifted")
+	Game.fx.word("grab", h.global_position + Vector3(0, 2.0, 0), .9); Game.fx.dust(Vector3(h.global_position.x, global_position.y, h.global_position.z), 3.4 if h.is_car() else 1.6); if h.is_car(): Game.fx.facing(Fx.LINES, h.global_position, 4.5, ["fffaf0", "ffd23f"], .3, true, 0.0)
+	if h.is_long() or not h.is_car(): Game.fx.chunks(Vector3(h.global_position.x, global_position.y + .2, h.global_position.z), Fx.much(8), Color("8d8794"), .16, 5.0)
+	shake(.3); Sfx.play("lift"); Game.bump("lifted")
 	if Game.crowd: Game.crowd.scare(global_position, 7.0) if h.is_car() and not suited else Game.crowd.wow(global_position, 26.0)
 
 
@@ -695,7 +735,8 @@ func _let_fly() -> void:
 	var pw := Game.stat("strength", "damage")
 	var sp := (34.0 if held and held.is_car() else 44.0) * (.85 + pw * .2) + maxf(velocity.dot(f), 0.0)
 	var d := o.distance_to(p); var v := (p - o).normalized() * sp + Vector3(0, minf(d / sp * 10.0, 14.0), 0)
-	Sfx.play("throw"); shake(.3); Game.bump("thrown")
+	Sfx.play("throw"); shake(.3); Game.bump("thrown"); eye.kick(.5)
+	Game.fx.facing(Fx.LINES, o + f * 1.5, 3.4, ["fffaf0", "ffd23f"], .26, true, 0.0); Game.fx.ring(o + f * 1.5, 2.6, Color("fffaf0"), f, .3, .14)
 	if gripped: gripped.let_go(v * .7 + Vector3(0, 3, 0)); gripped = null; return
 	if held == null: return
 	held.throw(v, pw); held = null
@@ -736,15 +777,12 @@ func _puppet(dt: float) -> void:
 		act_t += dt / STRIKES[act][0]
 		if act_t >= 1.0: act = ""
 	var hz := beam == "heat"
-	if _heat == null: _powers_fx()
-	for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]: n.visible = hz
-	_breath.emitting = beam == "frost"
+	if _cold == null: _powers_fx()
+	_show_powers()
 	var f := Vector3(-sin(yaw) * cos(aim_pitch), sin(aim_pitch), -cos(yaw) * cos(aim_pitch))
 	if hz:
-		var hd := rig.bone_global(Rig.HEAD); var i := 0
-		for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]:
-			var o: Vector3 = hd * Vector3(0, .13, -.15) + hd.basis.x * float([-.045, .045, 0.0][i]); n.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP).scaled_local(Vector3(1, 1, 60)), o + f * 30.0); i += 1
-	if beam == "frost": _breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2))
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest(), chest() + f * 90.0, 3)); _draw_heat(hit.get("position", chest() + f * 90.0), Vector3.ZERO, dt)
+	if beam == "frost": _breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2)); Fx.cone_to(_cold, _breath.global_position + f * .1, f, 12.0, 2.4)
 
 
 func show_held(k: String) -> void:
@@ -765,6 +803,7 @@ func hurt(n: float, from: Vector3, push := 4.0) -> void:
 	_since_hit = 0.0; _hurt_t = .28; _hurt_side = 1.0 if randf() < .5 else -1.0
 	charge = minf(charge + n * .5, Rules.bal().hero.load_max)
 	hp -= n; hp_changed.emit(); shake(clampf(n / 30.0, .15, .8)); Sfx.play("oof" if n > 14 else "ping")
+	if n > 14 and eye: eye.kick(.6)
 	rig.flash(.8, Color("ff6a4a")); create_tween().tween_method(func(v: float) -> void: rig.flash(v, Color("ff6a4a")), .8, 0.0, .18)
 	if n > 14: velocity += -to.normalized() * push + Vector3(0, 2, 0); Game.fx.word("light", chest(), .7)
 	if suited:
@@ -792,7 +831,9 @@ func revive() -> void:
 func change() -> void:
 	if act != "" or mode == KO or indoors or not ready_for("suit", 1.0): return
 	Sfx.play("change"); var c := Color(Rules.suits().suits[Game.s.suit].main)
-	Game.fx.puff(chest(), 16, Color("fffaf0"), .9, 4.0); Game.fx.puff(chest(), 8, c, .7, 5.0); Game.fx.ring(global_position + Vector3(0, .2, 0), 2.4, c.lightened(.3))
+	var cs := colours(); var at := chest() - Vector3(0, .3, 0)
+	Game.fx.ring(global_position + Vector3(0, .2, 0), 3.2, c.lightened(.3));
+	Game.fx.facing(Fx.DOTS, at, 3.4, [cs[1]], .6, true, -.8); Game.fx.facing(Fx.LINES, at, 4.6, ["fffaf0", cs[1]], .5, true, -.8); Game.fx.facing(Fx.STAR, at, 2.7, [cs[0], cs[1], "fffaf0"], .42, false, .9); Game.fx.glints(at, 9, 1.1, [cs[1], cs[1], "fffaf0"], .42)
 	suited = not suited
 	masked = suited and Game.wear() < 1.0
 	redress()
@@ -808,9 +849,36 @@ func toggle_mask() -> void:
 
 
 # ------------------------------------------------------------------ looks
+## Your suit's colours, for anything drawn in your honour. Outer, middle.
+func colours() -> Array:
+	var su: Dictionary = Rules.suits().suits[suit_id] if suited else {}
+	return [su.get("main", "2b2440"), su.get("capec", su.get("accent", "ffd23f"))]
+
+
+const REACH := {"jab": [Rig.HAND_L], "cross": [Rig.HAND_R], "kick": [Rig.FOOT_R], "upper": [Rig.HAND_R], "heavy": [Rig.HAND_R]}
+
+
+## Ribbons behind fists and boots, afterimages when dodging or going very fast.
+func _flair(dt: float) -> void:
+	if Game.fx == null or indoors: return
+	var sp := velocity.length(); var hot: Array = REACH.get(act, []) if act_t > .12 and act_t < .62 else []
+	var soar := mode == FLY and sp > 45.0 or mode == AIR and _slam and sp > 40.0
+	for limb: int in [Rig.HAND_L, Rig.HAND_R, Rig.FOOT_R, Rig.FOOT_L]:
+		var on := limb in hot or soar and limb in ([Rig.FOOT_L, Rig.FOOT_R] if not _slam else [Rig.HAND_R])
+		if not on and not _trails.has(limb): continue
+		if not _trails.has(limb): var n := Fx.Trail.new(); add_child(n); _trails[limb] = n
+		var tr: Fx.Trail = _trails[limb]
+		if on and not tr.on: var cs := colours(); tr.ink = Color(cs[1]) if soar else Color("f2703a"); tr.life = .30 if soar else .15; tr.wide = .10 if soar else .19; tr.long = 3.6 if soar and not _slam else 30.0
+		tr.on = on; tr.feed(rig.bone_global(limb).origin, dt)
+	_ghost_t -= dt
+	var cam := get_viewport().get_camera_3d()
+	if _ghost_t < 0.0 and cam and absf(velocity.normalized().dot(cam.global_basis.z)) < .8 and (_dodge > 0.0 or (act != "" and act_t < .4 and sp > 26.0) or (mode == WALK and sp > 34.0)):
+		_ghost_t = .06; Game.fx.ghost(rig, Color(colours()[0 if mode == WALK and _dodge <= 0.0 else 1]), .3)
+
+
 func _streak(dt: float) -> void:
 	if not local or velocity.length() < 40.0 or randf() > dt * 26.0: return
-	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(.045, .045, velocity.length() * .10); m.mesh = b; m.material_override = Game.fx._mat(Color("fffaf0")); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; Game.fx.add_child(m)
+	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(.035, .035, minf(velocity.length() * .10, 7.0)); m.mesh = b; m.material_override = Game.fx._mat(Color("fffaf0")); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; Game.fx.add_child(m)
 	var d := velocity.normalized(); m.global_position = chest() - Vector3(0, .4, 0) - d * 1.4 + Vector3(randf_range(-.7, .7), randf_range(-.6, .6), randf_range(-.7, .7)); m.global_basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT)
 	var tw := m.create_tween(); tw.tween_property(m, "scale", Vector3(.05, .05, .5), .28); tw.tween_callback(m.queue_free)
 
@@ -818,6 +886,7 @@ func _streak(dt: float) -> void:
 func _process(dt: float) -> void:
 	_pose(dt)
 	if cape.visible: cape.step(dt, velocity)
+	_flair(dt)
 	_hold(dt)
 
 

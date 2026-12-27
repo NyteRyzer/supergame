@@ -92,6 +92,9 @@ func step(dt: float, vel: Vector3) -> void:
 				p[i] = _push(p[i], chest, hip, .165, back)
 				p[i] = _push(p[i], hip, kr, .125, back)
 				p[i] = _push(p[i], hip, kl, .125, back)
+	for i in range(W, W * H):                 # cloth, not elastic: a sudden stop or start may not stretch it
+		var d := p[i] - p[i - W]; var l := d.length()
+		if l > seg * 1.12: var to := p[i - W] + d * (seg * 1.12 / l); o[i] += to - p[i]; p[i] = to
 	_draw_cloth()
 
 

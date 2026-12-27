@@ -8,10 +8,11 @@ var bad := 0
 
 func _ready() -> void:
 	Game.quiet = true; var t0 := Time.get_ticks_msec()
-	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
+	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
 	print("- the city"); await _city()
 	print("- fines in the street"); await _street()
 	print("- fights that cannot get stuck"); await _fights()
+	print("- effects that tidy up"); await _effects()
 	print("%d checks, %d failed, %.1f s" % [ran, bad, (Time.get_ticks_msec() - t0) / 1000.0]); get_tree().quit(mini(bad, 100))
 
 
@@ -111,6 +112,30 @@ func _rebinding() -> void:
 	Game.bind_keys(); Game.quiet = disk
 
 
+## Every suit, masked and not, is made only of parts with a real colour.
+func _suits() -> void:
+	for id: String in Rules.suits().suits:
+		for on: bool in [true, false]:
+			var spec := Parts.hero({"skin": 1, "hair": "short", "hairc": 0}, Rules.suits().suits[id], on)
+			ok("%s is fully coloured%s" % [id, "" if on else " without the mask"], spec.all(func(q: Array) -> bool: return q.size() > 1 and q[0] is String and q[1] is Color))
+
+
+## In GDScript an "if" later on a line takes the "else" of the next line for itself. That once left a robot unable to shoot.
+func _lines() -> void:
+	var todo := ["res://scripts"]; var re := RegEx.create_from_string("^\\t*(if|elif)\\b.*[:;]\\s*(for [^:]*:\\s*)?if\\b[^;]*:"); var said := RegEx.create_from_string("\"(\\\\.|[^\"\\\\])*\"")
+	while not todo.is_empty():
+		var at: String = todo.pop_back(); todo.append_array(Array(DirAccess.get_directories_at(at)).map(func(d: String) -> String: return at + "/" + d))
+		for f in DirAccess.get_files_at(at):
+			if not f.ends_with(".gd"): continue
+			var last := ""; var n := 0; var bad_at := []
+			for l in FileAccess.get_file_as_string(at + "/" + f).split("\n"):
+				n += 1; var bare := l.strip_edges()
+				if bare == "" or bare.begins_with("#"): continue
+				if (bare.begins_with("else") or bare.begins_with("elif")) and l.find(bare[0]) == last.find(last.strip_edges()[0]) and re.search(said.sub(last, "", true)): bad_at.append(n)
+				last = l
+			ok("%s: no else is taken by the line above %s" % [f, bad_at], bad_at.is_empty())
+
+
 func _controls() -> void:
 	for a: String in Game.KEYS:
 		var kinds := {}
@@ -197,17 +222,37 @@ func _fights() -> void:
 		h.global_position = Vector3(88, .3, 44); h.velocity = Vector3.ZERO; d.now = null; var i := d.call_out(kind, h.global_position + Vector3(8, 0, 0))
 		if kind == "getaway": i.call("_crew", h.global_position + Vector3(6, 0, 0))
 		i.arrived = true; await get_tree().physics_frame; await get_tree().physics_frame
-		for f: Foe in i.foes: f.global_position = Vector3(150, -40, 90); f.puppet = true; f._to = f.global_position
+		for f: Foe in i.foes: f.global_position = Vector3(150, -40, 90); f.set_physics_process(false)      # held there
 		await get_tree().physics_frame; i._idle = 29.9; for k in 12: await get_tree().physics_frame
-		var far := 0.0; for f: Foe in i.foes: far = maxf(far, f.global_position.distance_to(h.global_position)) if not f.puppet else maxf(far, f.global_position.distance_to(h.global_position) if f.state == Foe.STUN else 999.0)
+		var far := 0.0; for f: Foe in i.foes: far = maxf(far, f.global_position.distance_to(h.global_position)); f.set_physics_process(true)
 		ok(kind + ": hidden crooks come out (%.0f m)" % far, i.foes.size() > 0 and far < 60.0); ok(kind + ": the fight is still on", d.now == i)
 		h.global_position += Vector3(0, 0, 400); await get_tree().physics_frame; await get_tree().physics_frame; ok(kind + ": leaving ends it", d.now == null)
 
 	h.global_position = Vector3(60, .3, 44); h.velocity = Vector3.ZERO; h.eye.yaw = -PI / 2; h.eye.pitch = 0.0
+	var big := Foe.spawn(main, "boss", Vector3(66, 0, 44), PI / 2); big._wait = 0.0; var shots := {}; var hurt_at := h.hp
+	for k in 240:
+		h.set_mode_walk(); h.velocity = Vector3.ZERO; h.global_position = Vector3(60, 16, 44); await get_tree().physics_frame
+		for s in Game.fx.get_children(): if s is Shot: shots[s.get_instance_id()] = 1
+	ok("the big machine shoots at someone overhead (%d shots)" % shots.size(), shots.size() >= 4); big.queue_free(); await get_tree().physics_frame; h.hp = maxf(hurt_at, h.max_hp()); h.global_position = Vector3(60, .3, 44)
 	for kind: String in ["thug", "shell"]:
 		var f := Foe.spawn(main, kind, Vector3(66, 0, 44), PI / 2); await get_tree().physics_frame; f.freeze(3.0); ok(kind + ": enough cold freezes solid", f.state == Foe.ICE and is_instance_valid(f._iced))
 		var p := f.global_position; for k in 60: await get_tree().physics_frame
 		ok(kind + ": and stays put", f.global_position.distance_to(p) < .2); f.t = 6.0; await get_tree().physics_frame; await get_tree().physics_frame; ok(kind + ": then thaws", f.state != Foe.ICE); f.queue_free(); await get_tree().physics_frame
+
+
+func _effects() -> void:
+	var h := main.hero; var fx := Game.fx; var p := Vector3(132, .1, 10); h.global_position = p; h.velocity = Vector3.ZERO; h.set_mode_walk(); h.act = ""; h.beam = ""; Engine.time_scale = 12.0
+	for i in 160: await get_tree().physics_frame
+	var before := fx.get_child_count(); var up := p + Vector3(0, 2, -4)
+	for k: String in Fx.WORDS: fx.word(k, up)
+	fx.sonic(h, up, Vector3.FORWARD, h.colours()); fx.quake(p, 9.0, Fx.HOT); fx.blast(up, 3.0); fx.flare(up, Vector3.UP, 5.0, .5, 2.0, Fx.COLD); fx.bubble(up, 4.0, "ffffff"); fx.glints(up, 8, 1.0, Fx.COLD); fx.spikes(p, 2.0); fx.ghost(h.rig, Color.WHITE); fx.warm()
+	for i in 60: fx.mark(p + Vector3(i * 1.5, 0, 0), Vector3.UP, 1.0, ["ffffff", "000000"], 5.0)
+	ok("effects are drawn", fx.get_child_count() > before + 40); ok("only so many marks are kept", fx._marks.size() <= 29)
+	h.global_position = p + Vector3(0, 40, 0); h.velocity = Vector3(0, -50, 0); h.mode = Hero.AIR; h._land_t = 9.0
+	for i in 400: if h.mode == Hero.AIR: await get_tree().physics_frame
+	ok("a long fall ends in a hard landing", h._land_t < 1.0 and h.mode == Hero.WALK)
+	for i in 700: if fx.get_child_count() > before: await get_tree().physics_frame
+	Engine.time_scale = 1.0; ok("and all cleared away (%d left)" % (fx.get_child_count() - before), fx.get_child_count() <= before)
 
 
 func _street() -> void:

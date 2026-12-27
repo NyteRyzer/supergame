@@ -4,6 +4,13 @@ extends Node3D
 var main: Main
 var out := ""
 var n := 0
+var _ride: Array = []
+var _aim := Vector3.ZERO
+
+
+func _process(dt: float) -> void:
+	if _ride.is_empty() or main == null or main.hero == null: return
+	var h := main.hero; var b := Basis(Vector3.UP, h.yaw); var q := h.global_position + Vector3(0, 1, 0); _ride[0] += _ride[1] * dt; main.eye.cine = [q + b * _ride[0], q + b * _aim]
 
 
 func _ready() -> void:
@@ -28,6 +35,14 @@ func _ready() -> void:
 			"side":        # camera relative to the hero: right, up, back
 				var b := Basis(Vector3.UP, h.yaw); var q := h.global_position + Vector3(0, 1, 0)
 				main.eye.cine = [] if w[1] == "off" else [q + b * Vector3(float(w[1]), float(w[2]), float(w[3])) + h.velocity * .066, q + h.velocity * .066]
+			"ride": main.eye.cine = []; _ride = [] if w[1] == "off" else [Vector3(float(w[1]), float(w[2]), float(w[3])), Vector3(float(w[4]), float(w[5]), float(w[6])) if w.size() > 6 else Vector3.ZERO]      # the same, but it travels along; the last three move it per second
+			"aim": _aim = Vector3(float(w[1]), float(w[2]), float(w[3]))      # look past the hero by this much
+			"film":        # secs, frames a second: saves every one of them
+				var every := int(30.0 / float(w[2])); var tag := out.replace(".png", "_f%d_%%04d.png" % n); n += 1
+				for i in int(float(w[1]) * 30.0):
+					RenderingServer.render_loop_enabled = i % every == 0; await get_tree().process_frame
+					if i % every == 0: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(tag % (i / every))
+				RenderingServer.render_loop_enabled = true
 			"by":          # stand next to the nearest thing of a kind
 				var best := -1; var bd := 1e9; var it: Array = main.world.scatter.items
 				for i in it.size():

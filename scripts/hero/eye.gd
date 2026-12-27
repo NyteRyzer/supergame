@@ -9,6 +9,9 @@ var target: Hero
 var dist := 4.7
 var _d := 4.7
 var _shake := 0.0
+var _kick := 0.0
+var _wide := 66.0
+var _hit := 0.0
 var _impact := 0.0
 var _print := 0.0
 var blue := 0.0              # Blueprint view, 0..1
@@ -55,9 +58,15 @@ func _by_keys(dt: float) -> void:
 	if Vector2(v.x, v.z).length() > 2.0 and absf(off) < 2.3: yaw = wrapf(yaw + off * (1.0 - exp(-1.5 * dt)), -PI, PI)
 
 
-## Two-tone frame on a heavy hit.
-func impact(v := 1.0) -> void:
-	_impact = v; _print = 6.0
+## Two-tone frame on a heavy hit, with the whole page drawn toward the place it landed.
+func impact(v := 1.0, at := Vector3.INF) -> void:
+	_print = 6.0; _kick = maxf(_kick, v); _hit = 1.0
+	if Game.opts.get("flash", true): _impact = v
+	if ink: ink.set_shader_parameter("hit_seed", randf()); ink.set_shader_parameter("hit_at", Vector2(.5, .5) if at == Vector3.INF or is_position_behind(at) else (unproject_position(at) / get_viewport().get_visible_rect().size).clamp(Vector2(.2, .2), Vector2(.8, .8)))
+
+
+## A quick push in, for hits that matter.
+func kick(v: float) -> void: _kick = maxf(_kick, v)
 
 
 func forward() -> Vector3:
@@ -105,8 +114,10 @@ func _process(dt: float) -> void:
 	if _shake > 0.0:
 		var t := Time.get_ticks_msec() * .001; var a := _shake * _shake
 		rotate_object_local(Vector3.RIGHT, sin(t * 71.0) * .035 * a); rotate_object_local(Vector3.BACK, sin(t * 57.0 + 1) * .05 * a); global_position += bs.x * sin(t * 83.0) * .16 * a
-	fov = lerpf(fov, 66.0 + clampf(sp * .16, 0, 15.0) + bo * 12.0 if cine.is_empty() else 50.0, 1.0 - exp(-6.0 * dt))
+	_wide = lerpf(_wide, 66.0 + clampf(sp * .16, 0, 15.0) + bo * 12.0 if cine.is_empty() else 50.0, 1.0 - exp(-6.0 * dt))
+	fov = _wide - _kick * _kick * (7.0 if Game.opts.shake else 0.0)
+	_kick = maxf(_kick - dt * 5.0, 0.0); _hit = maxf(_hit - dt * 4.5, 0.0)
 	_impact = maxf(_impact - dt * 13.0, 0.0); _print = maxf(_print - dt * 22.0, 0.0)
 	if ink:
-		ink.set_shader_parameter("impact", 1.0 if _impact > .25 else 0.0); ink.set_shader_parameter("misprint", _print)
+		ink.set_shader_parameter("impact", 1.0 if _impact > .25 else 0.0); ink.set_shader_parameter("misprint", _print); ink.set_shader_parameter("hit", _hit)
 		ink.set_shader_parameter("speed", clampf((sp - 58.0) / 150.0, 0, .55) + bo * .45); ink.set_shader_parameter("blue", blue)

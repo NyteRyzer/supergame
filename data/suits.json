@@ -40,7 +40,7 @@
   "hard_hat": {
    "name": "Hard Hat",
    "price": 0,
-   "blurb": "Whatever was in the closet. Work hoodie, shop goggles and a bandana. It counts.",
+   "blurb": "Whatever was in the closet. Work hoodie, hard hat, shop goggles and a bandana. It counts.",
    "style": "street",
    "top": "hoodie",
    "main": "f2b632",
@@ -53,7 +53,8 @@
     "m_lenses",
     "m_bandana"
    ],
-   "maskc": "3a3340",
+   "maskc": "c43f2c",
+   "hat": "ffd23f",
    "lens": "7fe0d0"
   },
   "night_shift": {
@@ -184,8 +185,7 @@
    "panels": [
     "p_tower"
    ],
-   "emblem": true,
-   "emblemx": "e6dfcd",
+   "emblem": "e6dfcd",
    "cape": "split",
    "capec": "26222f",
    "capein": "c23b2e",

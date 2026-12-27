@@ -32,12 +32,14 @@ func _ready() -> void:
 	else:
 		t = 0.0
 		while Game.director.now == null and t < 20.0: await get_tree().process_frame; t += get_process_delta_time()
-		check("hears the call", Game.director.now is Mirror); t = 0.0; var most := 0
+		check("hears the call", Game.director.now is Mirror); t = 0.0; var most := 0; var first := {}; var strode := 0.0
 		while got.is_empty() and t < 55.0:
 			await get_tree().physics_frame; var dt := get_physics_process_delta_time(); t += dt; bot._t += dt; Game.hud.cool = 0.0; most = maxi(most, Foe.all.size()); var i := Game.director.now
+			for f: Foe in Foe.all:
+				if not f.down and f.state in [Foe.IDLE, Foe.CHASE]: strode = maxf(strode, f.global_position.distance_to(first.get_or_add(f.net_id, f.global_position)))
 			if i and i.arrived and i.foes_left() > 0: bot.fight(dt)
 			elif i: bot.go(i.pos + Vector3(0, 2, 0), 5.0, dt)
-		bot.free_all(); check("saw the crooks", most >= 2)
+		bot.free_all(); check("saw the crooks", most >= 2); check("saw them move (%.1f m)" % strode, strode > 1.0)
 	check("the call is won for both", got.size() > 0 and got[0][1] == true); print("SHARED %s result %s" % [role, got])
 	await _secs(1.0); Net.leave(); await _secs(.3); check("leaves cleanly", Net.peers.is_empty() and not Net.online()); _end()
 

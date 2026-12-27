@@ -7,7 +7,7 @@ func _ready() -> void:
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.environment.ambient_light_color = Color(.52, .47, .68); env.environment.ambient_light_energy = 1.0
 	add_child(env)
 	var l := DirectionalLight3D.new(); l.rotation_degrees = Vector3(-40, 38, 0); l.shadow_enabled = true; l.light_energy = 1.0; l.light_color = Color(.52, .54, .38); add_child(l)
-	var fl := MeshInstance3D.new(); fl.mesh = PlaneMesh.new(); fl.mesh.size = Vector2(40, 40); fl.material_override = StandardMaterial3D.new(); fl.material_override.albedo_color = Color("b98a5a"); add_child(fl)
+	var fl := MeshInstance3D.new(); fl.mesh = PlaneMesh.new(); fl.mesh.size = Vector2(40, 40); fl.material_override = StandardMaterial3D.new(); fl.material_override.albedo_color = Color("b98a5a"); add_child(fl); fl.visible = a.size() < 7
 	var cam := Camera3D.new(); add_child(cam)
 	var ink := MeshInstance3D.new(); ink.mesh = QuadMesh.new(); ink.mesh.size = Vector2(2, 2); ink.extra_cull_margin = 16000
 	var im := ShaderMaterial.new(); im.shader = load("res://shaders/ink.gdshader"); im.render_priority = 120; ink.material_override = im; cam.add_child(ink); ink.position.z = -1

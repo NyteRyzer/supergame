@@ -24,7 +24,7 @@ var fx: Fx
 var paused_clock := false
 var touch := false
 var quiet := false         # tests: no saving
-var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "shake": true, "rumble": true}
+var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "shake": true, "flash": true, "rumble": true}
 
 
 func _init() -> void:

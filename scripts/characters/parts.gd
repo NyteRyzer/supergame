@@ -153,7 +153,7 @@ static func hero(look: Dictionary, suit: Dictionary, mask_on: bool) -> Array:
 		s += [["hands", c.call("glove", suit.get("accent", "f2703a"))], ["suit", c.call("main", "0f5c63")]]
 		for p: String in suit.get("panels", []):
 			s += [[p, c.call("second", "f6e7c8")]]
-		if suit.get("emblem", true): s += [["emblem", c.call("emblem", suit.get("accent", "f2703a"))]]
+		if suit.get("emblem", "") is String: s += [["emblem", c.call("emblem", suit.get("accent", "f2703a"))]]
 		s += [["gauntlets", c.call("glove", suit.get("accent", "f2703a"))], ["boots", c.call("boot", suit.get("accent", "f2703a"))], ["belt", c.call("belt", suit.get("accent", "f2703a"))], ["buckle", c.call("buckle", "f6e7c8")], ["soles", Color(suit.get("boot", suit.get("accent", "f2703a"))).darkened(.45)]]
 		if suit.get("collar", false): s += [["high_collar", c.call("collarc", suit.get("main", "0f5c63"))]]
 	if suit.get("cape", "none") != "none":
@@ -163,6 +163,7 @@ static func hero(look: Dictionary, suit: Dictionary, mask_on: bool) -> Array:
 		for m: String in suit.get("mask", ["m_domino"]):
 			s += [[m, c.call("lens" if m == "m_lenses" else "maskc", suit.get("second", "f6e7c8"))]]
 			cover = cover or m in ["m_cowl", "m_balaclava"]
-	if not cover:
+	if mask_on and suit.has("hat"): s += [["h_cap", c.call("hat", "ffd23f")]]
+	elif not cover:
 		s += _hair(look)
 	return s
