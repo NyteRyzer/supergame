@@ -160,7 +160,7 @@ func _block(b: Vector2i) -> void:
 	var o := Plan.block_center(b)
 	var kind := Plan.district(b)
 	var m := Mesher.new()        # always drawn
-	var d := Mesher.new()        # street-level detail, drawn up close
+	var d := Mesher.new(); d.shade = true        # street-level detail, drawn up close
 	ar.begin(m, d); ar.fr.jobs = []
 	m.box(o, Vector3(Plan.SLAB * 2, Plan.CURB, Plan.SLAB * 2), Mesher.col("d2c8b8", Mesher.PAVE))
 	match kind:
@@ -222,7 +222,7 @@ func _missing(p: Vector3, r: float) -> Variant:
 ## One step of the work: a single front, or hanging up a finished block.
 func _step_on() -> void:
 	var jobs: Array = todo[_now]
-	if _job == 0: _dm = Mesher.new(); ar.begin(_dm, _dm); ar.sg.tally = {}
+	if _job == 0: _dm = Mesher.new(); _dm.shade = true; ar.begin(_dm, _dm); ar.sg.tally = {}
 	if _job < jobs.size(): ar.fr.draw(_dm, jobs[_job]); _job += 1; return
 	var n := Node3D.new(); n.add_child(_dm.node(false, 260.0)); var k := ar.written.size(); ar.finish(n); ar.written.resize(k); n.add_child(_dm.body()); add_child(n); live[_now] = n; _now = null; _dm = null
 

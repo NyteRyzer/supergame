@@ -85,9 +85,16 @@ static func _lerp_row(h: float) -> Array:
 	return []
 
 
+var _sent := []              # what the sky was last set for
+
+
+## Called every frame; the sky, the sun and the haze are only touched when they have moved enough to see.
 func set_hour(h: float) -> void:
 	hour = fposmod(h, 24.0)
 	if env == null: return
+	var cast := int(Game.opts.quality) > 0
+	if not _sent.is_empty() and absf(hour - _sent[0]) < .006 and _sent[1] == inside and _sent[2] == cast: return
+	_sent = [hour, inside, cast]
 	var r := _lerp_row(hour)
 	night = r[8]
 	var amb: Vector3 = r[5]; var lit: Vector3 = r[6]; var hz: Color = r[3]
@@ -107,9 +114,15 @@ func set_hour(h: float) -> void:
 	else:
 		RenderingServer.global_shader_parameter_set("u_night", night)
 		env.ambient_light_color = Color(amb.x, amb.y, amb.z)
-		sun.light_color = Color(lit.x, lit.y, lit.z); sun.shadow_enabled = true
+		sun.light_color = Color(lit.x, lit.y, lit.z); sun.shadow_enabled = cast
 		env.background_mode = Environment.BG_SKY
 	RenderingServer.global_shader_parameter_set("u_haze", Vector3(hz.r, hz.g, hz.b))
+
+
+## The clouds drift by a number of our own: a sky that reads the clock is redrawn six more times every frame for reflections nobody uses.
+var _drift := 0.0
+func _process(dt: float) -> void:
+	_drift = fposmod(_drift + dt * .004, 4000.0); RenderingServer.global_shader_parameter_set("u_drift", _drift)
 
 
 func set_inside(on: bool) -> void:

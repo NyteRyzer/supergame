@@ -72,7 +72,7 @@ func _round_up(dt: float) -> void:
 		if not is_instance_valid(f) or f.down or h.gripped == f: continue
 		var q := Director.street(h.global_position) + Vector3(n % 3 - 1, 0, n / 3) * 1.6; q.y = Plan.ground(q.x, q.z) + (2.5 if f.c.has("fly") else .1); n += 1
 		if f.state == Foe.HELD: f.let_go(Vector3.ZERO)
-		Game.fx.puff(f.center(), 5); f.global_position = q; f.vel = Vector3.ZERO; f.mark = h; f._go(Foe.STUN); Game.fx.puff(q + Vector3(0, 1, 0), 5)
+		Game.fx.puff(f.center(), 5); f.global_position = q; f.reset_physics_interpolation(); f.vel = Vector3.ZERO; f.mark = h; f._go(Foe.STUN); Game.fx.puff(q + Vector3(0, 1, 0), 5)
 
 
 ## Fights stop the clock once you are there.

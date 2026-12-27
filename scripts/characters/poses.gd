@@ -7,12 +7,15 @@ const LF := 1
 
 static func idle(r: Rig, t: float, hero := false) -> void:
 	r.rest_pose()
-	var br := sin(t * 1.9)
+	var br := sin(t * 1.9); var late := sin(t * 1.9 - .7)
 	if hero:
-		r.torso(2.5 + br * 1.2); r.head(-2)
-		r.arm(0, -6 + br, 15); r.arm(1, -6 + br, 15); r.elbow(0, 24, 0, -8); r.elbow(1, 24, 0, -8)
-		r.leg(0, 3, 4, 0, 8, 12); r.leg(1, -3, 4, 0, 8, 12); r.grip(.95)
-		r.toff.y = -.012
+		# the weight goes from one leg to the other every few seconds, and the shoulders rise and fall with the breath
+		var lead := tanh(sin(t * .33) * 3.0)
+		r.b(Rig.PELVIS, 0, lead * 5.0, lead * 2.6)
+		r.torso(2.5 + br * 1.8, -lead * 6.0, -lead * 2.4); r.head(-2 - br * .8, sin(t * .27) * 13 + lead * 5.0)
+		for i in 2: r.b(Rig.CLAV_R + i * Rig.L, 0, 0, (-1.6 if i == 0 else 1.6) * br); r.arm(i, -6 + late * 1.8, 15 + br * 1.2); r.elbow(i, 24 + late * 2.0, 0, -8)
+		r.leg(0, 3 - lead * 3.0, 5 - lead * 4.0, 0, 8, 12); r.leg(1, -3 + lead * 3.0, 5 + lead * 4.0, 0, 8, 12); r.grip(.95)
+		r.toff = Vector3(lead * .022, -.014 + br * .003, 0)
 	else:
 		var sway := sin(t * .7)
 		r.torso(-1 + br, sway * 2, sway * 1.5); r.head(sin(t * .43) * 4, sin(t * .37) * 14)
@@ -28,47 +31,74 @@ static func akimbo(r: Rig, t: float) -> void:
 	r.grip(.7); r.torso(5); r.head(-3)
 
 
-static func walk(r: Rig, ph: float, amt := 1.0) -> void:
+static func walk(r: Rig, ph: float, amt := 1.0) -> void: gait(r, ph, 0.0, amt)
+static func run(r: Rig, ph: float, amt := 1.0) -> void: gait(r, ph, 1.0, amt)
+static func speed(r: Rig, ph: float) -> void: gait(r, ph, 2.0, 1.0)
+
+
+static func _bump(a: float, at: float, w: float) -> float: var d := wrapf(a - at, -PI, PI) / w; return exp(-d * d)
+static func _of(v: Array, u: float) -> float: return lerpf(v[0], v[1], u) if u < 1.0 else lerpf(v[1], v[2], u - 1.0)
+
+
+## One stride for every speed. u: 0 a walk, 1 a run, 2 a blur; anything between is between. ph is where in the stride.
+## Hips lead, shoulders answer late, hands later still, and the head stays level.
+static func gait(r: Rig, ph: float, u: float, amt := 1.0) -> void:
 	r.rest_pose()
-	var s := sin(ph)
-	r.b(Rig.PELVIS, -2, s * 7 * amt, 0)
-	r.torso(-3, -s * 11 * amt); r.head(1, s * 4)
+	var s := sin(ph); var late := sin(ph - .42); var a1 := lerpf(1.0, amt, .9)
+	var swing := _of([26, 45, 57], u) * a1; var fore := _of([4, 15, 27], u); var fold := _of([48, 92, 108], u) * a1; var give := _of([13, 24, 14], u) * a1
+	var lean := _of([-3, -12, -17], u) * a1; var arms := _of([23, 44, 9], u) * a1; var bend := _of([17, 86, 14], u); var back := _of([0, -5, -58], u); var twist := _of([9, 19, 11], u) * a1
+	r.b(Rig.PELVIS, _of([-2, -7, -24], u), s * _of([8, 11, 9], u) * a1, -cos(ph) * _of([3.2, 3.6, 1.5], u) * a1)
+	r.torso(lean + cos(ph * 2.0) * _of([.8, 2.2, 1.0], u), -late * twist, cos(ph - .3) * _of([2.4, 3.2, 1.0], u) * a1)
+	r.head(-lean * .85 + _of([0, 5, 17], u) - cos(ph * 2.0 - .5) * _of([.6, 1.6, .5], u), late * twist * .55)
 	for i in 2:
 		var a := ph if i == 0 else ph + PI
-		r.leg(i, 27 * sin(a) * amt + 3, 6 + 44 * maxf(0, cos(a)) * amt, 6 * sin(a) * amt - 3, 1)
-		r.arm(i, -24 * sin(a) * amt, 5); r.elbow(i, 14 + 12 * maxf(0, -sin(a)) * amt)
-	r.toff.y = -.022 * amt + absf(cos(ph)) * .028 * amt
+		var hit := _bump(a, 1.95, .55); var off := _bump(a, 4.05, .62)      # weight coming onto the foot, and the toe pushing off
+		r.leg(i, swing * sin(a) + fore + give * .4 * hit, _of([5, 14, 14], u) + fold * pow(maxf(0.0, cos(a + _of([.05, .22, .2], u))), 1.25) + give * hit, 9.0 * sin(a) * a1 - _of([24, 34, 20], u) * off * a1 + _of([10, 3, 0], u) * _bump(a, 1.3, .4), _of([1.5, .5, 0], u))
+		r.b(Rig.BALL_R + i * Rig.L, _of([22, 30, 10], u) * off * a1)
+		var b := a + PI - .30                                                 # each arm goes with the other leg, a beat behind
+		r.b(Rig.CLAV_R + i * Rig.L, 0, (-4.0 if i == 0 else 4.0) * sin(b) * a1)
+		r.arm(i, arms * sin(b) + back, _of([5, 10, 16], u), _of([0, 7, 0], u)); r.elbow(i, bend + _of([13, 22, 4], u) * sin(b - .5) * a1); r.wrist(i, -9.0 * sin(b - 1.0) * a1)
+	r.grip(_of([.25, .75, 1.0], u))
+	r.toff = Vector3(cos(ph) * _of([.020, .012, .0], u) * a1, _of([-.026, -.052, -.08], u) + cos(ph * 2.0 + .5) * _of([-.016, .034, .02], u) * a1, 0)
 
 
-static func run(r: Rig, ph: float, amt := 1.0) -> void:
-	r.rest_pose()
-	var s := sin(ph)
-	r.b(Rig.PELVIS, -7, s * 11, 0)
-	r.torso(-11 * amt, -s * 20); r.head(12, s * 6)
-	for i in 2:
-		var a := ph if i == 0 else ph + PI
-		r.leg(i, 46 * sin(a) + 14, 18 + 88 * pow(maxf(0, cos(a + .25)), 1.2), 12 * sin(a) - 8)
-		r.arm(i, -46 * sin(a) - 4, 9); r.elbow(i, 88 - 14 * sin(a))
-	r.grip(.85)
-	r.toff.y = -.05 + absf(cos(ph)) * .085
+## Digging in to stop from a run: weight back, one leg out in front, arms out for balance.
+static func skid(r: Rig, k: float) -> void:
+	r.rest_pose(); r.b(Rig.PELVIS, 8 * k, -16 * k, 0); r.torso(4 * k, 12 * k); r.head(-6 * k, 6)
+	r.leg(0, 52 * k, 16 * k, 18 * k, 5); r.leg(1, 18 * k, 74 * k, -10, 9); r.arm(0, 34 * k, 40 * k); r.elbow(0, 42); r.arm(1, -34 * k, 48 * k); r.elbow(1, 34); r.grip(.2); r.toff.y = -.17 * k
 
 
-static func speed(r: Rig, ph: float) -> void:
-	run(r, ph, 1.0)
-	r.b(Rig.PELVIS, -24, sin(ph) * 9, 0); r.torso(-16, -sin(ph) * 9); r.head(34)
-	for i in 2:
-		var a := ph if i == 0 else ph + PI
-		r.leg(i, 58 * sin(a) + 26, 14 + 104 * maxf(0, cos(a + .2)), -10)
-		r.arm(i, -58 - 8 * sin(a), 16); r.elbow(i, 12)
-	r.toff.y = -.08
+## The first moment of flight: a fist up, a knee up.
+static func launch(r: Rig, k: float) -> void:
+	r.rest_pose(); var e := 1.0 - k
+	r.torso(7, 14 * e); r.head(9); r.arm(0, 168 * e + 10, 8); r.elbow(0, 12); r.arm(1, -26, 16); r.elbow(1, 20); r.leg(0, 46 * e, 78 * e, -36, 2); r.leg(1, -10, 8, -46, 2); r.grip(1.0)
+
+
+## Pulling up out of fast flight: chest open, arms spread, feet swinging through.
+static func flare(r: Rig, t: float) -> void:
+	r.rest_pose(); var w := sin(t * 11.0)
+	r.torso(12); r.head(-10); r.leg(0, 34 + w, 40, -30, 4); r.leg(1, 12 - w, 22, -34, 4)
+	for i in 2: r.arm(i, -18 + w * 2.0, 62); r.elbow(i, 26); r.wrist(i, -30)
+	r.grip(.15)
+
+
+## Crouched on the edge of a roof, watching the street.
+static func perch(r: Rig, t: float) -> void:
+	r.rest_pose(); var br := sin(t * 1.5)
+	r.torso(-31 + br, 7); r.head(22, sin(t * .35) * 26); r.leg(0, 104, 118, 14, 13); r.leg(1, 58, 128, 34, 17)
+	r.arm(0, 52, 6); r.elbow(0, 6); r.arm(1, 62, 22, 14); r.elbow(1, 58, 20); r.grip(.35); r.toff = Vector3(0, -.50 + br * .006, 0)
+
+
+## Straight up the side of a building on foot. The body is tipped to match the wall.
+static func scale(r: Rig, ph: float) -> void: gait(r, ph, 1.35, 1.0); r.head(38)
 
 
 static func jump(r: Rig, vy: float) -> void:
 	r.rest_pose()
 	var up := clampf(vy / 8.0, -1, 1)
 	r.torso(-4 + up * 6); r.head(up * -6)
-	r.leg(0, 42 - up * 14, 62, -18, 3); r.leg(1, 2 - up * 10, 26, -22, 3)
-	r.arm(0, 20 * up, 46 - up * 16); r.arm(1, 20 * up, 46 - up * 16); r.elbow(0, 38); r.elbow(1, 38)
+	r.leg(0, 42 - up * 16 + minf(up, 0.0) * 14, 62 + minf(up, 0.0) * 30, -18, 3); r.leg(1, 2 - up * 12, 26 + maxf(up, 0.0) * 10, -26 + minf(up, 0.0) * -20, 3)
+	r.arm(0, 34 * up + 6, 40 - up * 22); r.arm(1, 14 * up - 14, 50 - up * 22); r.elbow(0, 46); r.elbow(1, 34); r.wrist(0, 14 * up); r.wrist(1, 14 * up)
 
 
 static func hover(r: Rig, t: float, tilt: Vector2) -> void:

@@ -52,9 +52,9 @@ var _to_yaw := 0.0
 
 
 static func spawn(parent: Node, k: String, p: Vector3, yaw := 0.0, sd := 0) -> Foe:
-	var f := Foe.new(); f.kind = k; f.c = KINDS[k]; f.hp = f.c.hp * (1.0 + .05 * (Game.level() - 1)); f.full = f.hp; f.reach = f.c.reach; f.home = p; f._yaw = yaw
+	var f := Foe.new(); f.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; f.kind = k; f.c = KINDS[k]; f.hp = f.c.hp * (1.0 + .05 * (Game.level() - 1)); f.full = f.hp; f.reach = f.c.reach; f.home = p; f._yaw = yaw
 	parent.add_child(f); f.global_position = p; f.rotation.y = yaw
-	f._build(sd if sd else randi())
+	f._build(sd if sd else randi()); f.reset_physics_interpolation()
 	all.append(f)
 	return f
 
@@ -81,7 +81,7 @@ func _build(sd: int) -> void:
 	rig.setup("big" if kind == "big" else ["cm", "cm", "cf"][r.randi() % 3], Parts.civilian(l)); rig.expression("angry"); rig.fist = .9
 	if kind == "big": rig.scale = Vector3.ONE * 1.12
 	if kind == "gun":
-		var g := Mesher.prop_node("pistol"); g.name = "Gun"; g.scale = Vector3.ONE * 1.3; add_child(g); g.top_level = true
+		var g := Mesher.prop_node("pistol"); g.name = "Gun"; g.scale = Vector3.ONE * 1.3; g.top_level = true; g.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; add_child(g)
 
 
 func center() -> Vector3:
@@ -191,6 +191,7 @@ func collar(_by: Hero) -> void: _go(HELD); _free_slot(); _hide_line(); vel = Vec
 
 
 func let_go(v: Vector3) -> void:
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; reset_physics_interpolation()
 	if v.length() < 1.0: _go(FLUNG); vel = Vector3(0, 1, 0); hp -= 4
 	else: _go(FLUNG); vel = v
 
@@ -420,7 +421,7 @@ func _process(dt: float) -> void:
 			else: Poses.guard(rig, _t)
 	rig.commit(dt, rate)
 	var g := get_node_or_null("Gun")
-	if g: g.global_transform = rig.bone_global(Rig.HAND_R) * Transform3D(Basis(Vector3.UP, 0), Vector3(.06, -.02, -.10)); if state in [WIND, HIT, IDLE] and Game.hero: g.global_basis = Basis.looking_at(-_fwd() * -1.0, Vector3.UP).scaled(Vector3.ONE * 1.3)
+	if g: g.global_transform = rig.bone_global(Rig.HAND_R) * Transform3D(Basis(Vector3.UP, 0), Vector3(.06, -.02, -.10)); g.global_position += get_global_transform_interpolated().origin - global_position; if state in [WIND, HIT, IDLE] and Game.hero: g.global_basis = Basis.looking_at(-_fwd() * -1.0, Vector3.UP).scaled(Vector3.ONE * 1.3)
 
 
 var _ph := 0.0
@@ -430,7 +431,7 @@ func _gait_run(dt: float, sp: float) -> void:
 
 func _show_bar() -> void:
 	if _bar or down: return
-	_bar = Node3D.new(); _bar.top_level = true; add_child(_bar)
+	_bar = Node3D.new(); _bar.top_level = true; _bar.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; add_child(_bar)
 	for i in 2:
 		var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.08, .17) if i == 0 else Vector2(1.0, .10); m.mesh = q; m.position.z = i * .01; m.material_override = Fx.paint(Color("26202f") if i == 0 else Color("f25a3a")); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _bar.add_child(m)
 	if kind == "boss": _bar.scale = Vector3.ONE * 3.0
@@ -439,7 +440,7 @@ func _show_bar() -> void:
 ## The tell: a line from the muzzle that thickens until the shot.
 func _aim_line(to: Vector3, k: float) -> void:
 	if _line == null:
-		_line = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1, 1, 1); _line.mesh = b; _line.material_override = Fx.paint(Color("ff4a3a")); _line.top_level = true; _line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_line)
+		_line = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1, 1, 1); _line.mesh = b; _line.material_override = Fx.paint(Color("ff4a3a")); _line.top_level = true; _line.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; _line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_line)
 	var from := center() + Vector3(0, .25, 0); var l := from.distance_to(to)
 	if l < .5: return
 	_line.global_transform = Transform3D(Basis.looking_at((to - from) / l).scaled_local(Vector3(.012 + .04 * k, .012 + .04 * k, l)), (from + to) * .5)

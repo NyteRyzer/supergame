@@ -20,7 +20,7 @@ func begin() -> void:
 	if w.is_empty(): w = Incident.wall(20.0, 200.0)
 	if w.is_empty(): time = .01; return
 	n = w.n; side = n.cross(Vector3.UP); y = 21.0; total = 3; note = "A platform is about to drop. Get up there"
-	deck = Node3D.new(); add_child(deck); deck.global_position = w.p + n * 1.7 + Vector3(0, y, 0); deck.rotation.y = atan2(n.x, n.z)
+	deck = Node3D.new(); deck.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; add_child(deck); deck.global_position = w.p + n * 1.7 + Vector3(0, y, 0); deck.rotation.y = atan2(n.x, n.z); deck.reset_physics_interpolation()
 	var m := Mesher.new()
 	m.box(Vector3(0, -.2, 0), Vector3(9.0, .3, 1.8), Mesher.col("e0a03a"))
 	for s: float in [-4.3, 0.0, 4.3]: m.box(Vector3(s, .1, .8), Vector3(.1, 1.1, .1), Mesher.col("d9483b"))

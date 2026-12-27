@@ -27,6 +27,9 @@ var _says: Label3D
 var _yp := ""
 
 
+func _init() -> void: physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON
+
+
 static func random_look(sd: int) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd * 7919 + 13
 	var l := {"skin": r.randi() % 6, "hair": Parts.HAIR[r.randi() % Parts.HAIR.size()], "hairc": r.randi() % 8, "hatc": COLS[r.randi() % 12], "top": TOPS[r.randi() % 8], "topc": COLS[r.randi() % 12], "bottom": ["jeans", "jeans", "shorts", "skirt"][r.randi() % 4], "bottomc": ["35507a", "3a3340", "6b5a4a", "4f6f5a", "8a7a6a"][r.randi() % 5], "shoes": ["f0eee6", "2b2737", "8a4b25", "c23b2e"][r.randi() % 4], "extra": []}
@@ -46,7 +49,7 @@ func dress(l: Dictionary) -> void:
 
 
 func set_down(p: Vector3) -> void:
-	global_transform = Transform3D(Basis(Vector3.UP, yaw), p); state = "stand"; t = 0.0
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), p); state = "stand"; t = 0.0; physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; reset_physics_interpolation()
 
 
 func say(s: String, secs := 2.6) -> void:
@@ -73,7 +76,7 @@ func _corner_pos(i: int) -> Vector3:
 func place_on(b: Vector2i, sd: int) -> void:
 	block = b; corner = sd % 4; turn = 1 if (sd / 4) % 2 == 0 else -1; speed = 1.25 + (sd % 7) * .12
 	var a := _corner_pos(corner); corner = posmod(corner + turn, 4); goal = _corner_pos(corner)
-	global_position = a.lerp(goal, fmod(sd * .137, 1.0)); state = "walk"; t = 0.0; yaw = atan2(-(goal - a).x, -(goal - a).z); rotation.y = yaw
+	global_position = a.lerp(goal, fmod(sd * .137, 1.0)); state = "walk"; t = 0.0; yaw = atan2(-(goal - a).x, -(goal - a).z); rotation.y = yaw; reset_physics_interpolation()
 
 
 func step(dt: float) -> void:

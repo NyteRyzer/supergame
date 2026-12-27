@@ -31,10 +31,13 @@ var _blink := 0.0
 var _expr := "neutral"
 var _ar: Quaternion
 var _al: Quaternion
+var springy := false            # spine, head and arms swing past where they are going and settle, instead of stopping dead
+var _w: Array[Vector3] = []     # how fast each loose joint is turning
+const SOFT := {1: 1.0, 2: .95, 3: .9, 4: .85, 5: .8, 7: .92, 8: .84, 9: .72, 18: .92, 19: .84, 20: .72}
 
 
 func _init() -> void:
-	q.resize(N); t.resize(N)
+	q.resize(N); t.resize(N); _w.resize(N)
 	for i in N:
 		q[i] = Quaternion.IDENTITY; t[i] = Quaternion.IDENTITY
 	_ar = Quaternion(Vector3.BACK, deg_to_rad(-HANG))
@@ -125,6 +128,18 @@ func leg(side: int, thigh: float, knee: float, foot := 0.0, spread := 0.0, twist
 	t[FOOT_R + o] = eul(foot, 0, 0)
 
 
+## Turns a joint a little further than the pose had it.
+func more(i: int, x: float, y := 0.0, z := 0.0) -> void: t[i] = eul(x, y, z) * t[i]
+
+
+## Sinks the hips by d metres with the feet staying where they are.
+func sink(d: float) -> void:
+	if d <= .002: return
+	var a := rad_to_deg(acos(clampf(1.0 - d / .88, .2, 1.0)))
+	for o: int in [0, L]: more(THIGH_R + o, a); more(KNEE_R + o, -2.0 * a); more(FOOT_R + o, a)
+	toff.y -= d
+
+
 func grip(amount: float, side := -1) -> void:
 	for s in 2:
 		if side >= 0 and s != side: continue
@@ -176,8 +191,16 @@ func clip(nm: String, time: float, loop := true, upper_only := false) -> void:
 ## Eases the current pose toward the target pose and writes the skeleton.
 func commit(dt: float, rate := 14.0) -> void:
 	var k := 1.0 if rate <= 0.0 else 1.0 - exp(-rate * dt)
+	var loose := springy and rate > 0.0 and rate < 34.0; var n := 2 if dt > .02 else 1; var h := minf(dt, .05) / n
 	for i in N:
-		q[i] = q[i].slerp(t[i], k)
+		if loose and SOFT.has(i):
+			var w: float = rate * 1.5 * float(SOFT[i]); var a := q[i]; var v := _w[i]
+			for s in n:
+				var e := t[i] * a.inverse(); var to := Vector3(e.x, e.y, e.z) * (2.0 if e.w >= 0.0 else -2.0)
+				v += (to * w * w - v * 1.30 * w) * h; var l := v.length()
+				if l > .001: a = Quaternion(v / l, l * h) * a
+			q[i] = a.normalized(); _w[i] = v
+		else: q[i] = q[i].slerp(t[i], k); _w[i] = Vector3.ZERO
 		skel.set_bone_pose_rotation(i, q[i])
 	off = off.lerp(toff, k)
 	skel.set_bone_pose_position(0, skel.get_bone_rest(0).origin + off)

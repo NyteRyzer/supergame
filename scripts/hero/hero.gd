@@ -78,13 +78,29 @@ var _glare: Array = []
 var _cold: MeshInstance3D
 var _cd := {}
 var _load_warn := 0.0
+var slip := Vector3.ZERO      # from where the hero really is to where the body is drawn, between two physics steps
+var _from := Vector3.ZERO
+var _cur := Vector3.ZERO
+var climb := Vector3.ZERO    # running up a wall: the way that wall faces
+var _acc := Vector3.ZERO     # how hard the body is being pushed about, smoothed, in its own directions
+var _v0 := Vector3.ZERO
+var _tv := Vector2.ZERO      # how fast the body is tipping
+var _dip := 0.0              # how far the knees have given
+var _dipv := 0.0
+var _plant := 1.0            # 1 on the ground: the body tips about its feet; 0 in the air: about its middle
+var _fly_t := 9.0            # since taking off
+var _skid := 0.0
+var _edge := false           # standing at the brink of a roof
+var _calm := 0.0             # how long since anything happened
+var _u := 0.0                # which stride: 0 walk, 1 run, 2 blur
+var _lit: Array = []         # where the heat lands: [point, normal]
 
 
 func _ready() -> void:
 	collision_layer = 4; collision_mask = 3; floor_snap_length = .3; safe_margin = .02; motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = .36; c.height = 1.8; cs.shape = c; cs.position.y = .95; add_child(cs)
 	tilt = Node3D.new(); tilt.position.y = .95; add_child(tilt)
-	rig = Rig.new(); rig.position.y = -.95; tilt.add_child(rig)
+	rig = Rig.new(); rig.springy = true; rig.position.y = -.95; tilt.add_child(rig)
 	cape = Cape.new(); add_child(cape); cape.process_mode = Node.PROCESS_MODE_DISABLED
 	if local: _powers_fx()
 
@@ -148,7 +164,10 @@ func power(id: String, sustained := false) -> void:
 
 # ------------------------------------------------------------------ frame
 func _physics_process(dt: float) -> void:
-	_t += dt
+	_t += dt; slip = Vector3.ZERO; tilt.position = Vector3(0, .95, 0)
+	_from = global_position if local else _cur; _cur = global_position; _fly_t += dt
+	if mode != AIR or indoors: climb = Vector3.ZERO
+	var a := (velocity - _v0) / maxf(dt, .001); _v0 = velocity; _acc = _acc.lerp((a * Basis(Vector3.UP, yaw)).limit_length(120.0), 1.0 - exp(-11.0 * dt))
 	if not local: _puppet(dt); return
 	for k: String in _cd.keys(): _cd[k] = maxf(_cd[k] - dt, 0.0)
 	_seen_t += dt; _use_t += dt; _since_hit += dt; _hurt_t = maxf(_hurt_t - dt, 0.0); _land_t += dt; _jump_t += dt; _chain_t += dt; _dodge = maxf(_dodge - dt, 0.0)
@@ -211,7 +230,7 @@ func _buttons(dt: float) -> void:
 	if Input.is_action_just_pressed("jump") or (_hop_t > 0.0 and mode == WALK):
 		if mode == WALK and _coyote > 0.0:
 			velocity.y = 7.6; mode = AIR; _jump_t = 0.0; _hop_t = 0.0; Sfx.play("hop"); emote = ""
-		elif mode == AIR:
+		elif mode == AIR and climb == Vector3.ZERO:
 			# at the end of a hop this is the next hop, pressed a moment early, and not a wish to fly
 			var near := test_move(global_transform, Vector3(0, -.9, 0)) or global_position.y - Plan.ground(global_position.x, global_position.z) < .9
 			if near and velocity.y < -2.0 and velocity.y > -11.0: _hop_t = .22
@@ -288,26 +307,53 @@ func _floor() -> bool:
 	return is_on_floor() and velocity.y <= .1
 
 
+## Speeds up quickly and settles gently: a push that shrinks as the wanted speed gets near.
+static func toward(v: Vector3, want: Vector3, base: float, k: float, dt: float) -> Vector3: return v.move_toward(want, (base + k * v.distance_to(want)) * dt)
+
+
+## Swings the way you are going round toward the way you want to go, without losing speed. rate is in radians a second.
+static func steer(v: Vector3, want: Vector3, rate: float, dt: float) -> Vector3:
+	var l := v.length(); var w := want.length()
+	if l < 4.0 or w < .5: return v
+	var a := v.angle_to(want)
+	if a < .004 or a > 1.95: return v
+	var ax := v.cross(want); if ax.length_squared() < .000001: return v
+	return v.rotated(ax.normalized(), minf(a, rate * dt))
+
+
+## Tips the body toward a pitch and a roll on a soft spring, so it overshoots a touch and settles.
+func _sway(dt: float, x: float, z: float, w := 10.5) -> void:
+	var at := Vector2(tilt.rotation.x, tilt.rotation.z); var to := Vector2(x, z); var n := clampi(ceili(dt * 60.0), 1, 6); var h := minf(dt, .1) / n
+	for i in n: _tv += ((to - at) * w * w - _tv * 1.45 * w) * h; at += _tv * h
+	tilt.rotation = Vector3(at.x, 0, at.y)
+
+
 func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var h: Dictionary = Rules.bal().hero
 	var bs := eye.flat() if eye else Basis()
 	var dir := bs * Vector3(mv.x, 0, mv.y)
 	var super_ := not busy_now and fast and dir.length() > .1 and not indoors and carrying == null and (held == null or not held.is_car())
+	if climb != Vector3.ZERO and _climb(dt, mv, super_): return
 	var top: float = h.superspeed * Game.stat("flight", "speed") if super_ else (6.6 if not indoors else 3.8)
 	if held or carrying or gripped: top = minf(top, 5.5)
 	if blocking: top = 2.2
 	if act != "" and act != "throw": top *= .12
 	if bracing > .1: top = 0.0
 	if super_: power("speed", true)
-	var target := dir * top
-	var acc := 60.0 if mode == WALK else 18.0
-	if super_: acc = 90.0
-	if _dodge > 0.0: target = _dodge_dir * 22.0; acc = 400.0
-	var flat := Vector3(velocity.x, 0, velocity.z).move_toward(target, acc * dt)
+	var target := dir * top; var flat := Vector3(velocity.x, 0, velocity.z); var sp0 := flat.length()
+	if _dodge > 0.0: flat = flat.move_toward(_dodge_dir * 22.0, 400.0 * dt)
+	elif mode == AIR: flat = toward(flat, target, 5.0, 3.0, dt)
+	else:
+		if super_: flat = steer(flat, target, 5.2, dt); flat = toward(flat, target, 26.0, 2.6, dt)
+		elif sp0 > 11.0: flat = toward(flat, target, 30.0, 2.4, dt)                         # coming down out of a super run takes a few strides
+		else: flat = toward(flat, target, 16.0, 17.0 if act != "" or indoors else 9.5, dt)
 	velocity.x = flat.x; velocity.z = flat.z
+	_skid = move_toward(_skid, 1.0 if mode == WALK and sp0 > 9.0 and target.length() < sp0 * .4 and _dodge <= 0.0 and act == "" else 0.0, dt * (9.0 if sp0 > 9.0 else 5.0))
+	if _skid > .5 and randf() < dt * 30.0: Game.fx.puff(global_position + flat.normalized() * .5, 1, Color("efe6d6"), .45, 2.4)
 	if act in ["jab", "cross", "kick", "upper", "heavy"] and is_instance_valid(_target): _lunge(dt, 1.35)
-	velocity.y -= 22.0 * dt
-	var fell := -velocity.y
+	if mode == AIR and velocity.y > 2.8 and _jump_t < .5 and not Input.is_action_pressed("jump") and local and not _slam: velocity.y = move_toward(velocity.y, 2.8, 60.0 * dt)      # let go early for a small hop
+	velocity.y -= (22.0 if velocity.y > 0.0 or _slam else 27.0) * dt
+	var fell := -velocity.y; var into := Vector3(velocity.x, 0, velocity.z)
 	move_and_slide()
 	var was := mode
 	if _floor():
@@ -317,10 +363,11 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 	else:
 		_coyote -= dt
 		if _coyote <= 0.0: mode = AIR
-	if dir.length() > .1 and act == "" and not frozen: _face(dir, dt, 14.0)
+	if super_ and into.length() > 14.0 and is_on_wall() and absf(get_wall_normal().y) < .25 and into.normalized().dot(-get_wall_normal()) > .55 and act == "" and _start_climb(get_wall_normal()): return
+	if dir.length() > .1 and act == "" and not frozen: _face(dir, dt, lerpf(13.0, 8.0, clampf(sp0 / 30.0, 0, 1)))
 	elif act != "" and is_instance_valid(_target): _face(_target.global_position - global_position, dt, 24.0)
 	elif blocking and eye: _face(eye.forward(), dt, 14.0)
-	tilt.rotation.x = lerp_angle(tilt.rotation.x, 0.0, 1.0 - exp(-14.0 * dt)); tilt.rotation.z = lerpf(tilt.rotation.z, 0.0, 1.0 - exp(-14.0 * dt)); bank = 0.0; boost_k = move_toward(boost_k, 0, dt * 3)
+	_sway(dt, clampf(_acc.z * .0052, -.30, .24) if mode == WALK else clampf(-velocity.y * .006, -.12, .14), clampf(-_acc.x * .0065, -.34, .34)); bank = 0.0; boost_k = move_toward(boost_k, 0, dt * 3)
 	if super_:
 		_streak(dt)
 		if Plan.is_water(global_position.x, global_position.z) and flat.length() > 18.0:
@@ -328,16 +375,54 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 			if randf() < dt * 24: Game.fx.spray(global_position, .8)
 		elif randf() < dt * 20: Game.fx.puff(global_position + Vector3(0, .1, 0), 2, Color("efe6d6"), .5, 2.0)
 	if global_position.y < Plan.SEA - .5 and not indoors and Plan.is_water(global_position.x, global_position.z) and velocity.y < -4: velocity.y = -4
+	_look_down(dt, dir.length() > .1)
+
+
+# ------------------------------------------------------------------ straight up the side of a building
+func _start_climb(n: Vector3) -> bool:
+	n = Vector3(n.x, 0, n.z).normalized(); var o := global_position + Vector3(0, 3.2, 0)
+	if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - n * 1.6, 1)).is_empty(): return false       # a kerb, a bench, a low wall
+	climb = n; mode = AIR; velocity = Vector3(0, 26.0, 0); _acc = Vector3.ZERO; Game.fx.puff(global_position - n * .3, 6, Color("efe6d6"), .6, 3.0); Sfx.play("dash"); if Game.bump("wallruns") == 1: Game.say("Running up a wall! Keep holding run. Jump to leap off.", "note")
+	return true
+
+
+## Returns false once the wall has been let go of.
+func _climb(dt: float, mv: Vector2, going: bool) -> bool:
+	var n := climb; var sp := get_world_3d().direct_space_state; var o := chest(); var hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - n * 1.7, 1))
+	if Input.is_action_just_pressed("jump") and local and not busy():
+		climb = Vector3.ZERO; velocity = n * 11.0 + Vector3(0, 12.0, 0); yaw = atan2(-n.x, -n.z); rotation.y = yaw; _jump_t = 0.0; Sfx.play("hop"); Game.fx.ring(o - n * .5, 2.2, Color("fffaf0"), n, .3); return false
+	if hit.is_empty():
+		climb = Vector3.ZERO; velocity = -n * 8.0 + Vector3(0, 7.5, 0); _jump_t = 9.0; Sfx.play("hop"); return false                       # over the top
+	if not going or mv.y > -.2 or act != "" or mode == KO: climb = Vector3.ZERO; velocity = n * 2.0 + Vector3(0, maxf(velocity.y * .4, 0), 0); return false
+	if absf(hit.normal.y) < .3: climb = Vector3(hit.normal.x, 0, hit.normal.z).normalized()
+	var top: float = float(Rules.bal().hero.superspeed) * Game.stat("flight", "speed"); var side := climb.cross(Vector3.UP)
+	velocity = toward(velocity, Vector3(0, top, 0) + side * -mv.x * top * .5 - climb * 5.0, 20.0, 3.0, dt); power("speed", true); move_and_slide()
+	yaw = lerp_angle(yaw, atan2(climb.x, climb.z), 1.0 - exp(-16.0 * dt)); rotation.y = yaw; _sway(dt, PI * .5, clampf(mv.x * .35, -.4, .4), 15.0); mode = AIR; _streak(dt)
+	if randf() < dt * 24.0: Game.fx.puff(global_position - climb * .3, 1, Color("efe6d6"), .45, 2.0)
+	return true
+
+
+## Is this the edge of a roof? Checked now and then, and only while standing still.
+var _look_t := 0.0
+func _look_down(dt: float, moving: bool) -> void:
+	_calm = 0.0 if moving or mode != WALK or act != "" or blocking or beam != "" or held or carrying or gripped else _calm + dt; _look_t -= dt
+	if _calm < .45: _edge = false; return
+	if _look_t > 0.0: return
+	_look_t = .3; _edge = false
+	if indoors or global_position.y - Plan.ground(global_position.x, global_position.z) < 8.0: return
+	var o := global_position + fwd() * 1.25 + Vector3(0, 1.4, 0); var sp := get_world_3d().direct_space_state
+	_edge = sp.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.4, 0), o, 1)).is_empty() and sp.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - Vector3(0, 6.0, 0), 1)).is_empty()
 
 
 func take_off() -> void:
 	if indoors or mode == KO: return
-	mode = FLY; power("flight"); boost_k = 0.0
+	mode = FLY; power("flight"); boost_k = 0.0; _fly_t = 0.0; climb = Vector3.ZERO
 	if velocity.y < 6.0: velocity.y = 9.0
 	Game.fx.ring(global_position + Vector3(0, .1, 0), 3.0); Game.fx.flare(global_position, Vector3.UP, 4.5, 1.4, .5, ["fffaf0", "fffaf0", "ffffff"], .4); Sfx.play("takeoff")
 	if global_position.y - Plan.ground(global_position.x, global_position.z) < 3.0: Game.fx.dust(global_position, 3.0)
 
 
+var _brake := 0.0            # pulling up out of fast flight
 func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var h: Dictionary = Rules.bal().hero
 	var f := eye.forward(); var right := eye.flat().x
@@ -367,11 +452,10 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	top = lerpf(top, h.boost * mul, boost_k)
 	if boost_k > .3: dir = (f + right * mv.x * .35).normalized()
 	power("flight", true)
-	var acc := 70.0 if fast else 46.0
-	if boost_k > .1: acc = 260.0
-	if dir.length() < .1: acc = 58.0 + velocity.length() * .9
 	if _dodge > 0.0: velocity = velocity.move_toward(_dodge_dir * 46.0, 700.0 * dt)
-	else: velocity = velocity.move_toward(dir * top, acc * dt)
+	elif boost_k > .1: velocity = steer(velocity, dir, 2.6, dt).move_toward(dir * top, 260.0 * dt)
+	elif dir.length() < .1: velocity = toward(velocity, Vector3.ZERO, 12.0, 2.7, dt)
+	else: velocity = toward(steer(velocity, dir, lerpf(6.0, 3.2, clampf(velocity.length() / 80.0, 0, 1)), dt), dir * top, 14.0, 1.9 if fast else 3.0, dt)
 	if act != "" and is_instance_valid(_target): _lunge(dt, 1.35)
 	var before := velocity
 	move_and_slide()
@@ -391,27 +475,27 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if act != "" and is_instance_valid(_target): _face(_target.global_position - global_position, dt, 24.0)
 	elif sp > 3.0 and Vector2(vd.x, vd.z).length() > 1.5:
 		var y0 := yaw; _face(vd, dt, 9.0)
-		bank = lerpf(bank, clampf(wrapf(yaw - y0, -PI, PI) / maxf(dt, .001) * .55, -1, 1), 1.0 - exp(-5.0 * dt))
+		bank = lerpf(bank, clampf(wrapf(yaw - y0, -PI, PI) / maxf(dt, .001) * .62, -1.25, 1.25), 1.0 - exp(-4.5 * dt))
 	else: _face(f, dt, 5.0); bank = lerpf(bank, 0.0, 1.0 - exp(-5.0 * dt))
 	# lean into it: upright when hovering, flat out when fast
 	var lean := smoothstep(5.0, 32.0, sp)
 	if act != "" or (held and held.is_car() and sp < 30.0) or blocking: lean *= .25
 	if carrying: lean *= .45
-	var climb := asin(clampf(vd.y / maxf(sp, .1), -1, 1))
-	tilt.rotation.x = lerp_angle(tilt.rotation.x, lerpf(0.0, -PI * .5 + climb, lean) if lean > .02 else 0.0, 1.0 - exp(-8.0 * dt))
-	tilt.rotation.z = lerpf(tilt.rotation.z, bank * .75 * lean, 1.0 - exp(-8.0 * dt))
+	var rise := asin(clampf(vd.y / maxf(sp, .1), -1, 1))
+	_brake = lerpf(_brake, clampf((_acc.z - 22.0) / 46.0, 0, 1) * smoothstep(7.0, 16.0, sp) * (1.0 - boost_k), 1.0 - exp(-9.0 * dt)); lean *= 1.0 - _brake * .85
+	_sway(dt, (lerpf(0.0, -PI * .5 + rise, lean) if lean > .02 else 0.0) + _brake * .42 + clampf(_acc.z * .003, -.14, .16) * (1.0 - lean), bank * .85 * lean + clampf(-_acc.x * .006, -.30, .30) * (1.0 - lean), 8.5)
 	_streak(dt)
 	_wind = clampf(sp / 170.0, 0, 1)
 
 
 func _touch_down(speed: float) -> void:
-	tilt.rotation.x = 0; tilt.rotation.z = 0; boost_k = 0.0; bank = 0.0
-	if _slam: _slam_hit(); return
+	_tv = Vector2(-clampf(speed * .10, 0, 3.0), 0); boost_k = 0.0; bank = 0.0; _dipv = -clampf(speed * .17, 0, 3.4)
+	if _slam: tilt.rotation = Vector3.ZERO; _tv = Vector2.ZERO; _slam_hit(); return
 	if speed > 26.0:
 		_land_t = 0.0; shake(.6); Sfx.play("land"); Game.fx.word("land", global_position + Vector3(0, 1.8, 0) + fwd(), 1.0)
 		Game.fx.quake(global_position, 6.0 + clampf(speed - 26.0, 0, 60) * .05, ["8d7fa8", "e6dccb", "fffaf0"], Plan.in_city(global_position) and global_position.y < 1.0); if eye: eye.kick(.6)
-		velocity = Vector3.ZERO; act = ""
-	elif speed > 6.0: Game.fx.dust(global_position, 1.6, Color("efe6d6"), 12); _land_t = .25; Sfx.play("step")
+		velocity *= .15; act = ""; tilt.rotation = Vector3.ZERO; _tv = Vector2.ZERO
+	elif speed > 6.0: Game.fx.dust(global_position, 1.6, Color("efe6d6"), 12); Sfx.play("step")
 	Game.bump("landings")
 
 
@@ -425,7 +509,7 @@ func dodge() -> void:
 	var mv := Input.get_vector("left", "right", "fwd", "back")
 	var d := eye.flat() * Vector3(mv.x, 0, mv.y)
 	if d.length() < .2: d = eye.flat() * Vector3(1 if randf() < .5 else -1, 0, 0)
-	_dodge_dir = d.normalized(); _dodge = .24; act = ""; Sfx.play("dash"); Game.fx.puff(global_position + Vector3(0, .4, 0), 5, Color("efe6d6"), .45, 3.0); _ghost_t = 0.0
+	_dodge_dir = d.normalized(); _dodge = .24; act = ""; Sfx.play("dash"); Game.fx.puff(global_position + Vector3(0, .4, 0), 5, Color("efe6d6"), .45, 3.0); _ghost_t = 0.0; var side := _dodge_dir * Basis(Vector3.UP, yaw); _tv += Vector2(side.z * 5.0, -side.x * 7.0)
 
 
 # ------------------------------------------------------------------ fighting
@@ -625,20 +709,24 @@ func _sustain(dt: float, busy_now: bool) -> void:
 	_show_powers()
 	if hz:
 		var a := _aim_point(90.0); var p: Vector3 = a.p
-		_draw_heat(p, a.get("n", Vector3.ZERO) if not a.get("body") is Car else Vector3.ZERO, dt)
+		_lit = [p, a.get("n", Vector3.ZERO) if not a.get("body") is Car else Vector3.ZERO]
 		if a.has("foe"): a.foe.burn(Game.stat("heat", "dps") * dt)
 		elif a.has("body") and a.body is Car: a.body.cook(Game.stat("heat", "dps") * dt)
 		if Game.director: Game.director.heat(p, dt)
 	if beam == "frost":
 		_fx_t -= dt; if _fx_t < 0.0: _fx_t = .11; _rime()
 		var f := eye.forward(); var reach := Game.stat("frost", "reach"); var o := rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2)
-		_breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP if absf(f.y) < .99 else Vector3.RIGHT), o); _breath.initial_velocity_min = reach * 1.6; _breath.initial_velocity_max = reach * 2.1
-		Fx.cone_to(_cold, o + f * .1, f, reach, reach * .2)
+		_breath.initial_velocity_min = reach * 1.6; _breath.initial_velocity_max = reach * 2.1
 		for e: Foe in Foe.all:
 			var to := e.center() - o; var d := to.length()
 			if not e.down and d < reach and to.normalized().dot(f) > .86: e.freeze(Game.stat("frost", "rate") * dt)
 		if Game.traffic: Game.traffic.chill(o, f, reach, Game.stat("frost", "rate") * dt)
 		if Game.director: Game.director.chill(o, f, reach, Game.stat("frost", "rate") * dt)
+
+
+func _draw_cold() -> void:
+	var f := eye.forward() if local else Vector3(-sin(yaw) * cos(aim_pitch), sin(aim_pitch), -cos(yaw) * cos(aim_pitch)); var o := rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2); var reach := Game.stat("frost", "reach") if local else 12.0
+	_breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP if absf(f.y) < .99 else Vector3.RIGHT), o); Fx.cone_to(_cold, o + f * .1, f, reach, reach * .2)
 
 
 ## Frost settles wherever the breath lands.
@@ -781,8 +869,7 @@ func _puppet(dt: float) -> void:
 	_show_powers()
 	var f := Vector3(-sin(yaw) * cos(aim_pitch), sin(aim_pitch), -cos(yaw) * cos(aim_pitch))
 	if hz:
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest(), chest() + f * 90.0, 3)); _draw_heat(hit.get("position", chest() + f * 90.0), Vector3.ZERO, dt)
-	if beam == "frost": _breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2)); Fx.cone_to(_cold, _breath.global_position + f * .1, f, 12.0, 2.4)
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest(), chest() + f * 90.0, 3)); _lit = [hit.get("position", chest() + f * 90.0), Vector3.ZERO]
 
 
 func show_held(k: String) -> void:
@@ -879,12 +966,29 @@ func _flair(dt: float) -> void:
 func _streak(dt: float) -> void:
 	if not local or velocity.length() < 40.0 or randf() > dt * 26.0: return
 	var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(.035, .035, minf(velocity.length() * .10, 7.0)); m.mesh = b; m.material_override = Game.fx._mat(Color("fffaf0")); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; Game.fx.add_child(m)
-	var d := velocity.normalized(); m.global_position = chest() - Vector3(0, .4, 0) - d * 1.4 + Vector3(randf_range(-.7, .7), randf_range(-.6, .6), randf_range(-.7, .7)); m.global_basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT)
+	var d := velocity.normalized(); m.global_position = chest() + slip - Vector3(0, .4, 0) - d * 1.4 + Vector3(randf_range(-.7, .7), randf_range(-.6, .6), randf_range(-.7, .7)); m.global_basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < .98 else Vector3.RIGHT)
 	var tw := m.create_tween(); tw.tween_property(m, "scale", Vector3(.05, .05, .5), .28); tw.tween_callback(m.queue_free)
 
 
+## The body is drawn between the last two physics steps, so it glides at any screen speed. Everything hung on the bones follows along.
+func _glide() -> void:
+	var gone := global_position - _from
+	slip = gone * (Engine.get_physics_interpolation_fraction() - 1.0) if gone.length() < 1.0 + velocity.length() * .05 else Vector3.ZERO      # farther than that is a jump to somewhere else
+	var hip := Vector3(0, .95, 0); var b := tilt.basis
+	tilt.position = hip.lerp(b * hip, _plant) + slip * global_basis + (Vector3(0, .9, -.30) if climb != Vector3.ZERO else Vector3.ZERO)
+
+
+## Where the hero is on screen right now.
+func drawn() -> Vector3: return global_position + slip
+
+
 func _process(dt: float) -> void:
+	_plant = move_toward(_plant, 1.0 if mode == WALK or climb != Vector3.ZERO else 0.0, dt * 5.0)
+	var h := minf(dt, .04); _dipv += (-_dip * 300.0 - _dipv * 21.0) * h; _dip += _dipv * h
+	_glide()
 	_pose(dt)
+	if beam == "heat" and not _lit.is_empty(): _draw_heat(_lit[0], _lit[1], dt)
+	elif beam == "frost" and _cold: _draw_cold()
 	if cape.visible: cape.step(dt, velocity)
 	_flair(dt)
 	_hold(dt)
@@ -892,6 +996,8 @@ func _process(dt: float) -> void:
 
 ## Keeps whatever is in hand where the hands are.
 func _hold(dt: float) -> void:
+	for n: Variant in [held, gripped, carrying]:      # placed by hand on every drawn frame, so the engine must not smooth it as well
+		if is_instance_valid(n) and (n as Node).physics_interpolation_mode != PHYSICS_INTERPOLATION_MODE_OFF: (n as Node).physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	if held:
 		_t_lift = minf(_t_lift + dt * 3.4, 1.0)
 		var h := held; var up := tilt.global_basis.y
@@ -925,24 +1031,32 @@ func _pose(dt: float) -> void:
 		KO: Poses.lying(rig, _t); face = "closed"; rate = 8.0
 		FLY:
 			var sp := velocity.length()
-			if sp < 9.0 or carrying: Poses.hover(rig, _t, Vector2(0, clampf(sp / 24.0, 0, 1)))
+			if _fly_t < .42 and velocity.y > 3.0 and not held and not carrying: Poses.launch(rig, smoothstep(.12, .42, _fly_t)); rate = 20.0
+			elif _brake > .3 and not carrying: Poses.flare(rig, _t)
+			elif sp < 9.0 or carrying: Poses.hover(rig, _t, Vector2(0, clampf(sp / 24.0, 0, 1)))
 			elif velocity.y < -sp * .82 and boost_k < .2: Poses.dive(rig, _t)
 			else: Poses.fly(rig, _t, maxf(boost_k, smoothstep(44.0, 66.0, sp)), clampf(bank, -1, 1))
 			if held: Poses.overhead(rig, false)
 		AIR:
-			if _slam: Poses.strike(rig, "slam", .22 if velocity.y > 0 else .5)
+			if climb != Vector3.ZERO: _gait += dt * 20.0; Poses.scale(rig, _gait); rate = 30.0
+			elif _slam: Poses.strike(rig, "slam", .22 if velocity.y > 0 else .5)
 			elif velocity.y < -16: Poses.tumble(rig, _t)
 			else: Poses.jump(rig, velocity.y)
 		WALK:
 			if pose_hint != "": _hinted()
-			elif _land_t < .42: Poses.land(rig, smoothstep(.12, .42, _land_t)); rate = 30.0
-			elif flat > 14.0: _gait += dt * 19.0; Poses.speed(rig, _gait); rate = 30.0
-			elif flat > 4.2: _gait += dt * flat * 1.62; Poses.run(rig, _gait, clampf(flat / 7.0, .6, 1)); rate = 24.0
-			elif flat > .35: _gait += dt * (2.2 + flat * 2.0); Poses.walk(rig, _gait, clampf(flat / 3.0, .4, 1)); rate = 20.0
+			elif _land_t < .42 and (flat < 1.0 or _land_t < .2): Poses.land(rig, smoothstep(.12, .42, _land_t)); rate = 30.0
+			elif _skid > .35 and flat > 2.0: Poses.skid(rig, _skid); rate = 26.0
+			elif flat > .35:
+				# one stride that grows from a stroll to a blur, longer steps first and only then quicker ones
+				_u = lerpf(_u, smoothstep(2.2, 5.4, flat) + smoothstep(9.0, 26.0, flat), 1.0 - exp(-12.0 * dt)); _gait += dt * minf(flat * TAU / lerpf(1.62, 3.5, minf(_u, 1.0)), 21.0)
+				Poses.gait(rig, _gait, _u, clampf(flat / 2.0, .35, 1)); rate = 31.0
+			elif _edge and suited and not fight and emote == "": Poses.perch(rig, _t); rate = 9.0
 			elif blocking: Poses.block(rig, _t)
 			elif fight: Poses.guard(rig, _t); face = "angry"
 			elif emote != "": _emote()
 			else: Poses.idle(rig, _t, suited)
+	if mode == WALK and pose_hint == "" and _land_t >= .42: rig.sink(clampf(-_dip, 0.0, .34))
+	_glance()
 	if held and mode != KO:
 		if held.is_long(): rig.arm(0, 34, 16, 6); rig.elbow(0, 104, 8); rig.grip(1.0, 0)
 		else: Poses.overhead(rig, flat < .4 and mode == WALK); face = "angry"
@@ -961,6 +1075,14 @@ func _pose(dt: float) -> void:
 	rig.commit(dt, rate)
 
 
+## The head turns toward whatever you are looking at, as far as a neck goes.
+func _glance() -> void:
+	if not local or eye == null or indoors or mode == KO or (mode == FLY and velocity.length() > 9.0) or act != "" or pose_hint != "" or climb != Vector3.ZERO or not eye.cine.is_empty(): return
+	var a := wrapf(eye.yaw - yaw, -PI, PI); _look = lerpf(_look, 0.0 if absf(a) > 2.1 else clampf(a, -1.05, 1.05), .12); var d := rad_to_deg(_look)
+	rig.more(Rig.NECK, 0, d * .35); rig.more(Rig.HEAD, 0, d * .5); rig.more(Rig.SPINE3, 0, d * .12)
+
+
+var _look := 0.0
 func _throw_pose() -> void:
 	var k := act_t; var w := clampf(k / .35, 0, 1) * (1.0 - clampf((k - .35) / .14, 0, 1)); var s := clampf((k - .35) / .14, 0, 1) * (1.0 - smoothstep(.7, 1.0, k))
 	rig.torso(20 * w - 34 * s); rig.head(6 * s)

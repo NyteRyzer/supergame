@@ -144,7 +144,7 @@ func _stand_ins() -> void:
 			proxies.erase(id)
 	for id: int in want:
 		if proxies.has(id): continue
-		var it: Dictionary = sc.items[id]; var c := Car.make(it.kind, it.tint, false); c.id = id; c.state = Car.PARKED; add_child(c); c.global_transform = it.xf; c.yaw = it.xf.basis.get_euler().y; proxies[id] = c
+		var it: Dictionary = sc.items[id]; var c := Car.make(it.kind, it.tint, false); c.id = id; c.state = Car.PARKED; add_child(c); c.global_transform = it.xf; c.reset_physics_interpolation(); c.yaw = it.xf.basis.get_euler().y; proxies[id] = c
 
 
 # ------------------------------------------------------------------ the hero and cars

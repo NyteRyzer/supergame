@@ -3,6 +3,7 @@ render_mode use_half_res_pass;
 global uniform float u_night;
 global uniform vec3 u_haze;
 global uniform float u_dot;
+global uniform float u_drift;
 // A printed sky: flat bands, Ben-Day clouds, a hard-edged sun, and drawn stars at night.
 uniform vec3 top : source_color = vec3(0.16, 0.50, 0.78);
 uniform vec3 mid : source_color = vec3(0.45, 0.76, 0.86);
@@ -19,7 +20,11 @@ float bumps(vec2 p) {
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 q = g + h22(i + g) * 0.8 + 0.1 - f; m = min(m, dot(q, q)); }
 	return 1.0 - m;
 }
-float puffs(vec2 p) { float b = n2(p * 0.62) * 0.60 + n2(p * 1.5 + 7.3) * 0.16; return b + bumps(p * 2.6) * 0.24 * smoothstep(0.30, 0.42, b); }
+float puffs(vec2 p) {
+	float b = n2(p * 0.62) * 0.60 + n2(p * 1.5 + 7.3) * 0.16;
+	if (b > 0.36) { b += bumps(p * 2.6) * 0.24 * smoothstep(0.30, 0.42, b); }      // below that no bump can reach high enough to be cloud
+	return b;
+}
 void sky() {
 	vec3 d = EYEDIR;
 	float y = max(d.y, 0.0);
@@ -33,10 +38,9 @@ void sky() {
 	c = mix(c, sun, step(0.985, sa) * 0.28 + step(0.992, sa) * 0.25);
 	c = mix(c, mix(sun, vec3(1.0, 0.98, 0.86), 0.55), step(0.9962, sa));
 	if (d.y > 0.015) {
-		vec2 u = d.xz / (d.y + 0.16) * 1.15 + vec2(TIME * 0.004, 0.0);
+		vec2 u = d.xz / (d.y + 0.16) * 1.15 + vec2(u_drift, 0.0);
 		float n = puffs(u);
-		float n_up = puffs(u - normalize(sd.xz + 0.001) * 0.17);
-		float cover = 0.60; float w = clamp(fwidth(n), 0.0005, 0.03); float fade = smoothstep(0.03, 0.12, d.y);
+		float cover = 0.60; float n_up = n > cover - 0.04 ? puffs(u - normalize(sd.xz + 0.001) * 0.17) : n; float w = clamp(fwidth(n), 0.0005, 0.03); float fade = smoothstep(0.03, 0.12, d.y);
 		float m = smoothstep(-w, w, n - cover) * fade;
 		float sh = smoothstep(-w, w, cover + 0.035 - n_up) * step(n, cover + 0.13);      // a second row of bumps down the side away from the sun
 		c = mix(c, mix(cloud, cloud_shade, sh), m);

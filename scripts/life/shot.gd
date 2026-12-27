@@ -9,10 +9,10 @@ var _whizzed := false
 
 
 static func fire(p: Vector3, vel: Vector3, d: float, energy := false) -> void:
-	var s := Shot.new(); s.v = vel; s.dmg = d
+	var s := Shot.new(); s.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; s.v = vel; s.dmg = d
 	var b := BoxMesh.new(); b.size = Vector3(.07, .07, 1.5) if not energy else Vector3(.2, .2, 1.1); s.mesh = b; s.material_override = Game.fx._mat(Color("ffe07a") if not energy else Color("ff5a8a")); s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if d > 0.0: Net.shot(p, vel, energy)
-	Game.fx.add_child(s); s.global_transform = Transform3D(Basis.looking_at(vel.normalized(), Vector3.UP if absf(vel.normalized().y) < .98 else Vector3.RIGHT), p)
+	Game.fx.add_child(s); s.global_transform = Transform3D(Basis.looking_at(vel.normalized(), Vector3.UP if absf(vel.normalized().y) < .98 else Vector3.RIGHT), p); s.reset_physics_interpolation()
 
 
 func _physics_process(dt: float) -> void:

@@ -16,7 +16,7 @@ func begin() -> void:
 	total = 84; note = "Fly to the nose and press %s to take the weight" % Game.key("grab")
 	var s := 1.0 if hero().global_position.z >= 0.0 else -1.0
 	var from := Vector3(-1150, 430, s * 330.0); _goal = Vector3(250, Plan.SEA, s * 1010.0)
-	plane = Node3D.new(); add_child(plane); plane.global_position = from; pos = from
+	plane = Node3D.new(); plane.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; add_child(plane); plane.global_position = from; plane.reset_physics_interpolation(); pos = from
 	var m := Mesher.new(); var w := Mesher.col("f7f1e0"); var red := Mesher.col("d9483b"); var glass := Mesher.col("8fd3e0", Mesher.GLASS)
 	var hull := Mesher.new(); hull.lathe(Vector3.ZERO, Mesher.ngon(12, 2.6), [[-19.0, .10, 0.0], [-17.6, .52, 0.0], [-14.5, .92, 0.0], [-11.0, 1.0, 0.0], [9.0, 1.0, 0.0], [16.0, .62, 0.0], [21.0, .20, 0.0]], w)
 	m.add(hull.mesh(), Transform3D(Basis(Vector3.RIGHT, PI * .5), Vector3.ZERO))

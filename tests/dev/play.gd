@@ -10,7 +10,7 @@ var _aim := Vector3.ZERO
 
 func _process(dt: float) -> void:
 	if _ride.is_empty() or main == null or main.hero == null: return
-	var h := main.hero; var b := Basis(Vector3.UP, h.yaw); var q := h.global_position + Vector3(0, 1, 0); _ride[0] += _ride[1] * dt; main.eye.cine = [q + b * _ride[0], q + b * _aim]
+	var h := main.hero; var b := Basis(Vector3.UP, h.yaw); var q := h.drawn() + Vector3(0, 1, 0); _ride[0] += _ride[1] * dt; main.eye.cine = [q + b * _ride[0], q + b * _aim]
 
 
 func _ready() -> void:
@@ -108,8 +108,8 @@ func _ready() -> void:
 
 
 ## Skips drawing while waiting, so a scripted session finishes quickly. Needs --fixed-fps.
-func _wait(s: float) -> void:
-	var f := int(roundf(s * 30.0)); RenderingServer.render_loop_enabled = false
-	for i in f:
-		if i >= f - 4: RenderingServer.render_loop_enabled = true
-		await get_tree().process_frame
+func _wait(secs: float) -> void:
+	# needs --fixed-fps: frames nobody will see are not drawn, except the last few
+	for i in int(secs * 30.0):
+		RenderingServer.render_loop_enabled = int(secs * 30.0) - i < 4; await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true; await get_tree().process_frame

@@ -23,7 +23,7 @@ var _bounces := 0
 
 
 static func make(k: String, c: Color, from_id := -1) -> Heavy:
-	var h := Heavy.new(); h.kind = k; h.tint = c; h.id = from_id
+	var h := Heavy.new(); h.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; h.kind = k; h.tint = c; h.id = from_id
 	h.mid = Node3D.new(); h.add_child(h.mid)
 	var m := Mesher.prop_node(k, c); h.mid.add_child(m)
 	var b := m.mesh.get_aabb(); h.size = b.size
@@ -39,13 +39,14 @@ func _exit_tree() -> void: all.erase(self)
 
 
 func throw(v: Vector3, p: float) -> void:
-	state = FLY; vel = v; power = p; age = 0.0; _hit.clear(); _bounces = 0
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; reset_physics_interpolation(); state = FLY; vel = v; power = p; age = 0.0; _hit.clear(); _bounces = 0
 	spin = Vector3(randf_range(-3, 3) - 5, randf_range(-2, 2), randf_range(-3, 3)) * (.5 if is_car() else 1.4)
 
 
 func set_down(p: Vector3, yaw: float) -> void:
 	state = REST; age = 0.0
 	global_position = p + Vector3(0, size.y * .5 if not is_long() else .2, 0); mid.rotation = Vector3(0, yaw, 0) if not is_long() else Vector3(PI * .5, yaw, 0)
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; reset_physics_interpolation()
 
 
 func _physics_process(dt: float) -> void:

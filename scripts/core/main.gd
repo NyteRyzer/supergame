@@ -9,6 +9,9 @@ var _save_t := 60.0
 var _had_mouse := false
 
 
+func _init() -> void: physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF        # only what moves in physics steps asks for it: cars, people, crooks, thrown things
+
+
 func _ready() -> void:
 	Game.main = self
 	if has_meta("bare"): return        # tests drive it themselves
@@ -50,7 +53,7 @@ func director_reset() -> void:
 
 
 func assemble(progress: Callable) -> void:
-	world = World.new(); add_child(world); Game.world = world
+	Parts.thin_out(); world = World.new(); add_child(world); Game.world = world
 	await world.build(progress)
 	var fx := Fx.new(); add_child(fx); Game.fx = fx
 	hero = Hero.new(); eye = Eye.new(); hero.eye = eye; eye.target = hero

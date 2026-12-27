@@ -29,7 +29,7 @@ static func size_of(k: String) -> AABB:
 
 
 static func make(k: String, c: Color, shown := true) -> Car:
-	var v := Car.new(); v.kind = k; v.tint = c; v.sync_to_physics = false; v.collision_layer = 2; v.collision_mask = 0
+	var v := Car.new(); v.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_ON; v.kind = k; v.tint = c; v.sync_to_physics = false; v.collision_layer = 2; v.collision_mask = 0
 	var b := size_of(k); v.size = b.size
 	var cs := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = b.size * Vector3(.94, .92, .96); cs.shape = s; cs.position = b.get_center(); v.add_child(cs)
 	if shown: v.mesh = Mesher.prop_node(k, c); v.add_child(v.mesh)

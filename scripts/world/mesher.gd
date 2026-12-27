@@ -11,12 +11,16 @@ const TINT := 0.35
 const LIT := 0.275             # sign boards and awnings: painted by day, lamp-lit by night
 const GLOW := 0.2
 
+const FAINT := [.075, .16]     # a detail this many metres across leaves the picture once that is less than a pixel, some 45 and 90 m off
 const HEAD := 2.0              # things that start above this can be seen from below, so they get an underside
 
 ## Window spacing of each facade style, across and up, as drawn by world.gdshader.
 const CELL := [Vector2(3.2, 3.6), Vector2(2.4, 3.8), Vector2(2.6, 3.7), Vector2(2.9, 3.3), Vector2(5.2, 5.0), Vector2(9.0, 3.6)]
 
 static var _props := {}
+static var _plain := {}
+static var _steps := {}
+static var _dark: StandardMaterial3D
 static var _mat: ShaderMaterial
 static var _mat_in: ShaderMaterial
 
@@ -26,6 +30,11 @@ var c := PackedColorArray()
 var uv := PackedVector2Array()
 var uv2 := PackedVector2Array()
 var ix := PackedInt32Array()
+var shade := false              # detail: only its larger panels throw a shadow, by way of a plain copy with nothing else in it
+var mid := PackedInt32Array()       # the same panels without the ones too small to see from FAINT[0] and FAINT[1] times the screen's sharpness away
+var low := PackedInt32Array()
+var sv := PackedVector3Array()
+var si := PackedInt32Array()
 var solids: Array = []          # for collision: [Transform3D, Vector3 size of a box] or [Transform3D, points to wrap]
 
 
@@ -53,6 +62,30 @@ static func prop(nm: String) -> Mesh:
 	return _props[nm]
 
 
+## Simplified copies of a mesh for when it is small on screen, picked by the engine from its size in pixels.
+static func with_lods(m: Mesh) -> ImporterMesh:
+	var im := ImporterMesh.new()
+	for s in m.get_surface_count(): im.add_surface(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(s))
+	im.generate_lods(60.0, 25.0, []); return im
+
+
+## The model for each ring of street furniture: as made, about a quarter of the triangles, about a twentieth.
+static func plainer(nm: String, ring: int) -> Mesh:
+	var m := prop(nm)
+	if ring == 0: return m
+	var key := "%s:%d" % [nm, ring]
+	if not _plain.has(key):
+		var im := with_lods(m); var out := ArrayMesh.new()
+		for s in im.get_surface_count():
+			var a := im.get_surface_arrays(s); var goal: float = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() * [.0, .26, .13][ring]; var ix_: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for i in im.get_surface_lod_count(s):
+				ix_ = im.get_surface_lod_indices(s, i)
+				if ix_.size() <= goal: break
+			a[Mesh.ARRAY_INDEX] = ix_; var st := SurfaceTool.new(); st.create_from_arrays(a); st.deindex(); st.index(); out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())      # leaves out the corners nobody uses
+		_plain[key] = out
+	return _plain[key]
+
+
 static func prop_node(nm: String, tint := Color.WHITE) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = prop(nm)
@@ -74,6 +107,22 @@ func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, nn: Vector3, k: Color,
 	c[i] = k; c[i + 1] = k; c[i + 2] = k; c[i + 3] = k
 	if k.a > .6 and k.a < .8: uv[i] = u0; uv[i + 1] = Vector2(u1.x, u0.y); uv[i + 2] = u1; uv[i + 3] = Vector2(u0.x, u1.y); uv2[i] = s; uv2[i + 1] = s; uv2[i + 2] = s; uv2[i + 3] = s
 	ix[x] = i; ix[x + 1] = i + 2; ix[x + 2] = i + 1; ix[x + 3] = i; ix[x + 4] = i + 3; ix[x + 5] = i + 2
+	if shade:
+		var big := a.distance_squared_to(b) * a.distance_squared_to(e)      # its area, squared
+		if big > .00006:
+			var y := mid.size(); mid.resize(y + 6); mid[y] = i; mid[y + 1] = i + 2; mid[y + 2] = i + 1; mid[y + 3] = i; mid[y + 4] = i + 3; mid[y + 5] = i + 2
+			if big > .0012:
+				y = low.size(); low.resize(y + 6); low[y] = i; low[y + 1] = i + 2; low[y + 2] = i + 1; low[y + 3] = i; low[y + 4] = i + 3; low[y + 5] = i + 2
+				if big > .09: _cast(PackedVector3Array([a, b, d, e]))
+
+
+## Keeps some corners in the simpler versions too: everything added to ix since it was this long.
+func _keep(from: int) -> void: var s := ix.slice(from); mid.append_array(s); low.append_array(s)
+
+
+func _cast(pts: PackedVector3Array) -> void:
+	var i := sv.size(); sv.append_array(pts)
+	for q in range(1, pts.size() - 1): si.append(i); si.append(i + q + 1); si.append(i + q)
 
 
 ## Facade coordinates across a wall w metres wide, so it holds a whole number of windows with none cut at a corner.
@@ -126,13 +175,15 @@ func slab(f: Transform3D, a: Vector3, b: Vector3, k: Color, front := Color(0, 0,
 func plate(f: Transform3D, pts: PackedVector2Array, z0: float, z1: float, k: Color, side: Color, both := false) -> void:
 	var t := Geometry2D.triangulate_polygon(pts)
 	for q in (2 if both else 1):
-		var i0 := v.size(); var nn := f.basis.z.normalized() * (1.0 if q == 0 else -1.0); var z := z1 if q == 0 else z0
+		var i0 := v.size(); var x0 := ix.size(); var nn := f.basis.z.normalized() * (1.0 if q == 0 else -1.0); var z := z1 if q == 0 else z0
 		for p in pts: v.append(f * Vector3(p.x, p.y, z)); n.append(nn); c.append(k); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
 		for i in range(0, t.size(), 3):
 			var turn := (pts[t[i + 1]] - pts[t[i]]).cross(pts[t[i + 2]] - pts[t[i]]) > 0.0
 			var b := t[i + 1]; var d := t[i + 2]
 			if turn == (q == 0): b = t[i + 2]; d = t[i + 1]
 			ix.append(i0 + t[i]); ix.append(i0 + b); ix.append(i0 + d)
+			if shade and q == 0: var s0 := sv.size(); sv.append(v[i0 + t[i]]); sv.append(v[i0 + b]); sv.append(v[i0 + d]); si.append(s0); si.append(s0 + 1); si.append(s0 + 2)
+		if shade: _keep(x0)
 	for i in pts.size():
 		var a := pts[i]; var b := pts[(i + 1) % pts.size()]; var e := b - a
 		quad(f * Vector3(a.x, a.y, z0), f * Vector3(b.x, b.y, z0), f * Vector3(b.x, b.y, z1), f * Vector3(a.x, a.y, z1), (f.basis * Vector3(e.y, -e.x, 0)).normalized(), side)
@@ -176,11 +227,12 @@ func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1,
 		quad(pa, pb, qb, qa, nn, w, Vector2(j, v0), Vector2(j + l, v1), ss)
 	if top > .02:
 		var r := roof if roof.a > 0.0 else k
-		var i0 := v.size()
+		var i0 := v.size(); var x0 := ix.size()
 		for q in pts:
 			v.append(p + Vector3(q.x * top, h, q.y * top)); n.append(Vector3.UP); c.append(r); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
 		for i in range(1, pts.size() - 1):
 			ix.append(i0); ix.append(i0 + i + 1); ix.append(i0 + i)
+		if shade: _keep(x0); if pts[0].length_squared() * top * top > .12: _cast(v.slice(i0))
 	if p.y > HEAD and (h < 4.0 or top < .99): _soffit(p, pts, k)
 	if solid:
 		hull(p, [[pts, 0.0], [_scaled(pts, top), h]])
@@ -188,11 +240,12 @@ func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1,
 
 ## Closes a shape from below, so nobody looks up through its eaves at the sky.
 func _soffit(p: Vector3, pts: PackedVector2Array, k: Color) -> void:
-	var i0 := v.size()
+	var i0 := v.size(); var x0 := ix.size()
 	for q in pts:
 		v.append(p + Vector3(q.x, 0, q.y)); n.append(Vector3.DOWN); c.append(k); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
 	for i in range(1, pts.size() - 1):
 		ix.append(i0); ix.append(i0 + i); ix.append(i0 + i + 1)
+	if shade: _keep(x0)
 
 
 ## A solid that fits round some outlines, each [points, height]: what you bump into is what you see.
@@ -240,12 +293,13 @@ func lathe(p: Vector3, pts: PackedVector2Array, rings: Array, k: Color, style :=
 	if p.y + float(rings[0][0]) > HEAD and float(rings[0][1]) > .02: _soffit(p + Vector3(0, rings[0][0], 0), _scaled(pts, rings[0][1], rings[0][2]), k)
 	var top: Array = rings[-1]
 	if top[1] > .02:
-		var i0 := v.size(); var rk := roof if roof.a > 0.0 else k
+		var i0 := v.size(); var x0 := ix.size(); var rk := roof if roof.a > 0.0 else k
 		for q in pts:
 			var t := (q * float(top[1])).rotated(top[2])
 			v.append(p + Vector3(t.x, top[0], t.y)); n.append(Vector3.UP); c.append(rk); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
 		for i in range(1, pts.size() - 1):
 			ix.append(i0); ix.append(i0 + i + 1); ix.append(i0 + i)
+		if shade: _keep(x0); if pts[0].length_squared() * float(top[1]) * float(top[1]) > .12: _cast(v.slice(i0))
 
 
 static func ngon(sides: int, r: float, turn := 0.0, sq := 1.0) -> PackedVector2Array:
@@ -287,10 +341,11 @@ func tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, k: Color) -> void:
 	for q in [a, b, d]:
 		v.append(q); n.append(nn); c.append(k); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
 	ix.append(i); ix.append(i + 2); ix.append(i + 1)
+	if shade: _keep(ix.size() - 3); if (b - a).cross(d - a).length_squared() > .25: _cast(PackedVector3Array([a, b, d]))
 
 
 ## Appends another mesh, moved into place.
-func add(m: Mesh, xf: Transform3D, recolor := Color(0, 0, 0, 0)) -> void:
+func add(m: Mesh, xf: Transform3D, recolor := Color(0, 0, 0, 0), light: Mesh = null, steps: Array = []) -> void:
 	for s in m.get_surface_count():
 		var a := m.surface_get_arrays(s)
 		var base := v.size()
@@ -304,11 +359,36 @@ func add(m: Mesh, xf: Transform3D, recolor := Color(0, 0, 0, 0)) -> void:
 		var z := PackedVector2Array(); z.resize(vv.size()); z.fill(Vector2.ZERO)
 		uv.append_array(z); uv2.append_array(z)
 		var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		for i in ii: ix.append(i + base)
+		ix.append_array(shifted(ii, base))
+		if shade: var less := steps if not steps.is_empty() else [ii, ii]; mid.append_array(shifted(less[0], base)); low.append_array(shifted(less[1], base))
+		if shade and light == null and (xf.basis * m.get_aabb().size).length() > .9: var s0 := sv.size(); sv.append_array(xf * vv); for i in ii: si.append(i + s0)
+	if light:
+		var a := light.surface_get_arrays(0); var s0 := sv.size(); sv.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		for i: int in a[Mesh.ARRAY_INDEX]: si.append(i + s0)
 
 
 func put(nm: String, p: Vector3, yaw := 0.0, sc := 1.0) -> void:
-	add(prop(nm), Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled(Vector3.ONE * sc), p))
+	var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled(Vector3.ONE * sc), p)
+	if shade: add(prop(nm), xf, Color(0, 0, 0, 0), plainer(nm, 2) if prop(nm).get_aabb().size.length() * sc > .9 else null, thinned(nm))
+	else: add(prop(nm), xf)
+
+
+static func shifted(ii: PackedInt32Array, by: int) -> PackedInt32Array:
+	var o := ii.duplicate()
+	for i in o.size(): o[i] += by
+	return o
+
+
+## The corners a library model keeps when it is small on screen, for each of FAINT.
+static func thinned(nm: String) -> Array:
+	if not _steps.has(nm):
+		var im := with_lods(prop(nm)); var out := []
+		for most: float in FAINT:
+			var best: PackedInt32Array = im.get_surface_arrays(0)[Mesh.ARRAY_INDEX]
+			for i in im.get_surface_lod_count(0): if im.get_surface_lod_size(0, i) <= most: best = im.get_surface_lod_indices(0, i)
+			out.append(best)
+		_steps[nm] = out if im.get_surface_count() == 1 else []
+	return _steps[nm]
 
 
 func mesh() -> ArrayMesh:
@@ -319,7 +399,10 @@ func mesh() -> ArrayMesh:
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c
 	a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2; a[Mesh.ARRAY_INDEX] = ix
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var less := {}      # each has to be shorter than the one before
+	if shade and not mid.is_empty() and mid.size() < ix.size(): less[FAINT[0]] = mid
+	if shade and not low.is_empty() and low.size() < mid.size(): less[FAINT[1]] = low
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], less)
 	return m
 
 
@@ -329,6 +412,12 @@ func node(indoors := false, far := 0.0) -> MeshInstance3D:
 	mi.material_override = material(indoors)
 	if far > 0.0:
 		mi.visibility_range_end = far
+	if shade:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not sv.is_empty():
+			var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = sv; a[Mesh.ARRAY_INDEX] = si; var sm := ArrayMesh.new(); sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			if _dark == null: _dark = StandardMaterial3D.new(); _dark.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var s := MeshInstance3D.new(); s.mesh = sm; s.material_override = _dark; s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; s.visibility_range_end = minf(far, 215.0) if far > 0.0 else 0.0; mi.add_child(s)
 	return mi
 
 

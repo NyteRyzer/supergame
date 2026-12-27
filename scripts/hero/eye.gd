@@ -17,7 +17,9 @@ var _print := 0.0
 var blue := 0.0              # Blueprint view, 0..1
 var cine: Array = []         # fixed shot [position, look at] used by cut scenes
 var _p := Vector3.ZERO
+var _head := Vector3.INF     # where the hero's head was drawn last frame
 var _roll := 0.0
+var _soft := 20.0
 var _turn := Vector2.ZERO    # how fast the arrow keys are turning the view
 var _keys := false           # steering by keys: the view swings round behind you
 var _still := 0.0            # since the view was last turned by hand
@@ -78,7 +80,7 @@ func flat() -> Basis:
 
 
 func snap() -> void:
-	_p = target.global_position; _d = dist
+	_p = target.global_position; _d = dist; _head = Vector3.INF
 
 
 func _process(dt: float) -> void:
@@ -90,8 +92,12 @@ func _process(dt: float) -> void:
 	var bo := target.boost_k
 	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0)
 	if target.indoors: want = 4.4
-	var head := target.global_position + Vector3(0, 1.62 if not target.indoors else 1.35, 0)
-	_p = head if _p.distance_to(head) > 30.0 else _p.lerp(head, 1.0 - exp(-26.0 * dt))
+	var head := target.drawn() + Vector3(0, 1.62 if not target.indoors else 1.35, 0)
+	# trails the head by the same distance however long the last frame took, or uneven frames would shake the picture at speed
+	_soft = lerpf(_soft, 26.0 if target.indoors else maxf(11.0, sp * 1.15), 1.0 - exp(-4.0 * dt))      # some give at a run, none to speak of when flying flat out
+	var trail := (head - _head) / maxf(dt, .001) / _soft if _head != Vector3.INF and _head.distance_to(head) < 30.0 else Vector3.ZERO
+	_p = head if _p.distance_to(head) > 30.0 or _head == Vector3.INF else head - trail + (_p - _head + trail) * exp(-_soft * dt)
+	_head = head
 	var bs := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var side := bs.x * (.62 if target.mode == Hero.WALK and not target.indoors else 0.0)
 	if not cine.is_empty():
@@ -109,7 +115,7 @@ func _process(dt: float) -> void:
 		if not target.indoors: at.y = maxf(at.y, Plan.ground(at.x, at.z) + .3)
 		elif target.room: at = target.room.camera_fit(at, _p)
 		global_position = at; global_basis = bs
-	_roll = lerpf(_roll, target.bank * .10, 1.0 - exp(-5.0 * dt)); rotate_object_local(Vector3.BACK, _roll)
+	_roll = lerpf(_roll, target.bank * .15, 1.0 - exp(-5.0 * dt)); rotate_object_local(Vector3.BACK, _roll)
 	_shake = maxf(_shake - dt * 2.2, 0.0)
 	if _shake > 0.0:
 		var t := Time.get_ticks_msec() * .001; var a := _shake * _shake

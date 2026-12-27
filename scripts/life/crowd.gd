@@ -47,7 +47,7 @@ func _place(p: Person, f: Vector3, town: bool) -> void:
 		var a := Vector3(Plan.TOWN.x + randf_range(-120, 120), 0, Plan.TOWN.z + (9.5 if randf() < .5 else -9.5))
 		if a.distance_to(f) < 22.0: return
 		p.global_position = a; p.goal = Vector3(Plan.TOWN.x + (130.0 if randf() < .5 else -130.0), 0, a.z); p.state = "walk"; p.visible = true; p.block = Vector2i(-64, 0)
-		p.global_position.y = Plan.ground(a.x, a.z); p.goal.y = p.global_position.y
+		p.global_position.y = Plan.ground(a.x, a.z); p.goal.y = p.global_position.y; p.reset_physics_interpolation()
 		return
 	for tries in 6:
 		var b := Plan.block_at(f) + Vector2i(randi_range(-1, 1), randi_range(-1, 1))
@@ -89,7 +89,7 @@ func wow(p: Vector3, r: float) -> void:
 func bail_out(p: Vector3) -> void:
 	for w in people:
 		if w.free and (not w.visible or w.global_position.distance_to(p) > 60.0):
-			w.visible = true; w.global_position = Vector3(p.x, Plan.ground(p.x, p.z), p.z); w.state = "flee"; w.from = Game.hero.global_position; w.t = 0; w.say("My car! That's my car!", 3.5); return
+			w.visible = true; w.global_position = Vector3(p.x, Plan.ground(p.x, p.z), p.z); w.reset_physics_interpolation(); w.state = "flee"; w.from = Game.hero.global_position; w.t = 0; w.say("My car! That's my car!", 3.5); return
 
 
 func in_road(n: Vector3, f: Vector3, l: float) -> bool:
@@ -102,6 +102,6 @@ func in_road(n: Vector3, f: Vector3, l: float) -> bool:
 func cast(p: Vector3, state: String, yaw := 0.0) -> Person:
 	for w in people:
 		if w.free and (not w.visible or w.global_position.distance_to(Game.hero.global_position) > 50.0):
-			w.free = false; w.visible = true; w.global_position = p; w.yaw = yaw; w.rotation = Vector3(0, yaw, 0); w.state = state; w.t = 0.0; return w
-	var w := Person.new(); add_child(w); w.dress(Person.random_look(randi() % 40)); people.append(w); w.free = false; w.global_position = p; w.yaw = yaw; w.rotation.y = yaw; w.state = state
+			w.free = false; w.visible = true; w.global_position = p; w.yaw = yaw; w.rotation = Vector3(0, yaw, 0); w.reset_physics_interpolation(); w.state = state; w.t = 0.0; return w
+	var w := Person.new(); add_child(w); w.dress(Person.random_look(randi() % 40)); people.append(w); w.free = false; w.global_position = p; w.yaw = yaw; w.rotation.y = yaw; w.reset_physics_interpolation(); w.state = state
 	return w

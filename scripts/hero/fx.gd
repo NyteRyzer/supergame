@@ -245,7 +245,7 @@ class Trail extends MeshInstance3D:
 	var _pts: Array = []        # [where, age]
 	var _im := ImmediateMesh.new()
 
-	func _init() -> void: mesh = _im; top_level = true; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; material_override = Game.fx._tinted()
+	func _init() -> void: physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; mesh = _im; top_level = true; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; material_override = Game.fx._tinted()
 
 	func feed(p: Vector3, dt: float) -> void:
 		for q: Array in _pts: q[1] += dt

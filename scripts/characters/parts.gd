@@ -9,6 +9,11 @@ const HAIRC := ["1f1a24", "4a2c1f", "8a4b25", "d9a441", "b5402a", "c9c4c0", "2f6
 static var _rigs: Dictionary
 static var _lib := {}
 static var _mesh_cache := {}
+static var _thin := {}          # body to part to its simplified index lists, one for each step of COARSE
+static var _jobs := {}          # body to the background task working them out
+
+## How far off, in metres on the body, each simpler version of a person may be. The engine picks one by size on screen.
+const COARSE := [.011, .024, .05, .1]
 
 
 static func rigs() -> Dictionary:
@@ -28,6 +33,33 @@ static func _load(body: String) -> Dictionary:
 	return _lib[body]
 
 
+## Works out the simpler versions of every part, a body on each spare core, while the city is being built.
+static func thin_out() -> void:
+	for b: String in BODIES:
+		if _thin.has(b) or _jobs.has(b): continue
+		var lib := _load(b); _jobs[b] = WorkerThreadPool.add_task(_thin_body.bind(b, lib), false, "simpler people")
+
+
+static func _thin_body(b: String, lib: Dictionary) -> void:
+	var out := {}
+	for nm: String in lib: out[nm] = _thin_part(lib[nm])
+	_thin[b] = out
+
+
+static func _thin_part(a: Array) -> Array:
+	var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a); im.generate_lods(60.0, 25.0, []); var out := []
+	for most: float in COARSE:
+		var best: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in im.get_surface_lod_count(0): if im.get_surface_lod_size(0, i) <= most: best = im.get_surface_lod_indices(0, i)
+		out.append(best)
+	return out
+
+
+static func _thinned(b: String) -> Dictionary:
+	if _jobs.has(b): WorkerThreadPool.wait_for_task_completion(_jobs[b]); _jobs.erase(b)
+	return _thin.get(b, {})
+
+
 ## spec: [[part, Color], ...]. A colour with alpha below 0.5 glows.
 static func build(body: String, spec: Array) -> ArrayMesh:
 	var key := body + str(spec)
@@ -36,6 +68,7 @@ static func build(body: String, spec: Array) -> ArrayMesh:
 	var lib := _load(body)
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var uv2 := PackedVector2Array()
 	var col := PackedColorArray(); var bones := PackedInt32Array(); var w := PackedFloat32Array(); var idx := PackedInt32Array()
+	var thin := _thinned(body); var less := []; for i in COARSE.size(): less.append(PackedInt32Array())
 	for s: Array in spec:
 		if not lib.has(s[0]):
 			push_warning("no part " + str(s[0]))
@@ -53,19 +86,26 @@ static func build(body: String, spec: Array) -> ArrayMesh:
 		col.append_array(c)
 		bones.append_array(a[Mesh.ARRAY_BONES])
 		w.append_array(a[Mesh.ARRAY_WEIGHTS])
-		var ii: PackedInt32Array = a[Mesh.ARRAY_INDEX].duplicate()
-		for i in ii.size():
-			ii[i] += base
-		idx.append_array(ii)
+		idx.append_array(_shifted(a[Mesh.ARRAY_INDEX], base))
+		if not thin.is_empty():
+			for i in COARSE.size(): var q: PackedInt32Array = less[i]; q.append_array(_shifted(thin[s[0]][i], base)); less[i] = q
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = v; out[Mesh.ARRAY_NORMAL] = n; out[Mesh.ARRAY_TEX_UV] = uv; out[Mesh.ARRAY_TEX_UV2] = uv2
 	out[Mesh.ARRAY_COLOR] = col; out[Mesh.ARRAY_BONES] = bones; out[Mesh.ARRAY_WEIGHTS] = w; out[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	var lods := {}
+	if not thin.is_empty(): for i in COARSE.size(): if less[i].size() < (idx.size() if lods.is_empty() else (lods.values().back() as PackedInt32Array).size()): lods[COARSE[i]] = less[i]
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], lods)
 	m.custom_aabb = AABB(Vector3(-1.4, -.6, -1.4), Vector3(2.8, 3.2, 2.8))
 	_mesh_cache[key] = m
 	return m
+
+
+static func _shifted(ii: PackedInt32Array, base: int) -> PackedInt32Array:
+	var o := ii.duplicate()
+	for i in o.size(): o[i] += base
+	return o
 
 
 static func drop_cached(body: String, spec: Array) -> void:
