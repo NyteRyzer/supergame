@@ -3,6 +3,9 @@
 A comic-book superhero life sim in Godot 4.7. You live in Metro City, you can fly and lift a bus, and you
 still owe rent. Work at the Daily Star, go to college, or be a full-time hero paid per rescue.
 
+![Flying over Metro City at dusk](docs/shots/flying.jpg)
+![Lifting a parked car outside the Daily Star](docs/shots/lifting.jpg)
+
 ## Play
 
 Builds for Linux, Windows, macOS and Android come out of the **Test and build** workflow (Actions tab, open
