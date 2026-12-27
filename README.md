@@ -6,14 +6,16 @@
 <b>A comic-book superhero life sim.</b> Fly across a huge city, lift a bus, stop a robbery, and still make it to work by eight.
 </p>
 
+<p align="center"><b>Coming soon to</b></p>
+
 <p align="center">
-<a href="https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Android.apk"><img src="docs/page/dl-android.png" alt="Download for Android" height="68"></a>
-<a href="https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Windows.zip"><img src="docs/page/dl-windows.png" alt="Download for Windows" height="68"></a>
-<a href="https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-macOS.zip"><img src="docs/page/dl-macos.png" alt="Download for macOS" height="68"></a>
-<a href="https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Linux.zip"><img src="docs/page/dl-linux.png" alt="Download for Linux" height="68"></a>
+<a href="#installing"><img src="docs/page/dl-android.png" alt="Android" height="68"></a>
+<a href="#installing"><img src="docs/page/dl-windows.png" alt="Windows" height="68"></a>
+<a href="#installing"><img src="docs/page/dl-macos.png" alt="macOS" height="68"></a>
+<a href="#installing"><img src="docs/page/dl-linux.png" alt="Linux" height="68"></a>
 </p>
 
-<p align="center"><a href="https://github.com/NyteRyzer/supergame/releases">All versions</a> · <a href="#installing">Installing</a> · <a href="#controls">Controls</a> · <a href="docs/DESIGN.md">Design notes</a></p>
+<p align="center"><a href="#installing">Installing</a> · <a href="#controls">Controls</a> · <a href="docs/DESIGN.md">Design notes</a></p>
 
 <p align="center"><img src="docs/page/reel.webp" alt="Flying, fighting, throwing a car, breaking the sound barrier, slamming the ground and freezing a crook" width="100%"></p>
 
@@ -77,12 +79,14 @@ Touch buttons can be moved, resized, faded and mirrored for left-handed play in 
 
 ## Installing
 
+Downloads are coming soon. Once you have the file for your device:
+
 | Your device | What to do |
 | --- | --- |
-| **Android phones and handhelds** | Download [Highrise-Android.apk](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Android.apk), open it, and allow installing from that app when Android asks. Needs a 64-bit device with Android 7 or later. |
-| **Windows** | Unzip [Highrise-Windows.zip](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Windows.zip) and run `Highrise.exe`. The game is not signed, so Windows may warn you: choose *More info*, then *Run anyway*. |
-| **macOS** | Unzip [Highrise-macOS.zip](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-macOS.zip). The app is not notarized by Apple. If macOS blocks it the first time, open *System Settings → Privacy & Security* and choose *Open Anyway*. |
-| **Linux** | Unzip [Highrise-Linux.zip](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Linux.zip) and run `Highrise.x86_64`. If it will not start, run `chmod +x Highrise.x86_64` first. |
+| **Android phones and handhelds** | Open `Highrise-Android.apk` and allow installing from that app when Android asks. Needs a 64-bit device with Android 7 or later. |
+| **Windows** | Unzip `Highrise-Windows.zip` and run `Highrise.exe`. The game is not signed, so Windows may warn you: choose *More info*, then *Run anyway*. |
+| **macOS** | Unzip `Highrise-macOS.zip`. The app is not notarized by Apple. If macOS blocks it the first time, open *System Settings → Privacy & Security* and choose *Open Anyway*. |
+| **Linux** | Unzip `Highrise-Linux.zip` and run `Highrise.x86_64`. If it will not start, run `chmod +x Highrise.x86_64` first. |
 
 ## Building it yourself
 
