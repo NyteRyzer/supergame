@@ -40,6 +40,7 @@ func _ready() -> void:
 				match w[1]:
 					"map": Game.hud.open(BigMap.new())
 					"pause": Game.hud.open(Options.Pause.new())
+					"keys": Game.hud.open(Options.Keys.new())
 					"phone": Game.hud.open(Phone.new())
 					"shop": var ss := SuitShop.new(); ss.shop = true; Game.hud.open(ss)
 					"camera": Game.hud.open(PhotoMode.new())

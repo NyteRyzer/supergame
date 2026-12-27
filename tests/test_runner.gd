@@ -90,13 +90,36 @@ func _saves() -> void:
 	Game.s = keep
 
 
+## Changing keys never leaves two actions on one key, nor one without any, and survives being saved.
+func _rebinding() -> void:
+	var was: Variant = Game.opts.get("binds"); var disk := Game.quiet; Game.quiet = true; Game.opts.erase("binds"); Game.bind_keys()
+	var twice := func() -> String:
+		var seen := {}
+		for a: String in Game.KEYS:
+			for c: int in Game.bound(a):
+				if seen.has(c): return "%s and %s" % [a, seen[c]]
+				seen[c] = a
+		return ""
+	eq("no key does two things", twice.call(), "")
+	eq("taking a key swaps it", Game.rebind("dodge", 0, KEY_E), "use"); eq("the other one gets the old key", [Game.bound("dodge"), Game.bound("use")], [[KEY_E], [KEY_Q]]); eq("prompts follow", [Game.key_text("dodge"), Game.key_text("use")], ["E", "Q"])
+	ok("the engine hears the new key", InputMap.action_get_events("dodge").any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_E)); ok("the controller still works", InputMap.action_get_events("dodge").any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton))
+	Game.rebind("block", 1, -MOUSE_BUTTON_RIGHT); eq("a second key can be taken too", [Game.bound("block"), Game.bound("heavy")], [[KEY_R, -MOUSE_BUTTON_RIGHT], [KEY_K]]); Game.unbind("block", 1); eq("and cleared", Game.bound("block"), [KEY_R]); Game.unbind("block", 0); eq("the last key stays", Game.bound("block"), [KEY_R])
+	Game.set_arrows(true); ok("arrows can walk", Game.arrows_walk() and Game.bound("look_up").is_empty()); eq("arrows leave no doubles", twice.call(), ""); Game.set_arrows(false); ok("and go back", Game.bound("look_up") == [KEY_UP] and Game.bound("fwd") == [KEY_W])
+	Game.rebind("grab", 0, KEY_B); Game.opts = JSON.parse_string(JSON.stringify(Game.opts)); Game.bind_keys(); eq("keys survive a save", [Game.bound("grab"), Game.key_text("grab")], [[KEY_B], "B"])
+	Game.usual_keys(); eq("and all go back", Game.bound("dodge"), [KEY_Q]); eq("walking keys are named together", Game.key_text("move"), "WASD")
+	if was != null: Game.opts["binds"] = was
+	Game.bind_keys(); Game.quiet = disk
+
+
 func _controls() -> void:
 	for a: String in Game.KEYS:
 		var kinds := {}
 		for e in InputMap.action_get_events(a): kinds["pad" if e is InputEventJoypadButton or e is InputEventJoypadMotion else "keys"] = 1
-		if not a in ["map", "track", "wave", "slam", "heat", "frost"]: ok("%s works from a controller" % a, kinds.has("pad"))
+		if not a in ["map", "track", "wave", "slam", "heat", "frost", "cruise", "keys", "look_left", "look_right", "look_up", "look_down"]: ok("%s works from a controller" % a, kinds.has("pad"))
 		ok("%s works from keys or mouse" % a, kinds.has("keys"))
-		for t: Dictionary in [Game.KEY_TEXT, Game.PAD_TEXT, Game.TOUCH_TEXT]: ok("%s has a name in every scheme" % a, t.has(a) or a in ["fwd", "back", "left", "right", "next_power", "prev_power"])
+		ok("%s has a name on the keyboard" % a, not Game.key_text(a) in ["", "None", a])
+		for t: Dictionary in [Game.PAD_TEXT, Game.TOUCH_TEXT]: ok("%s has a name in every scheme" % a, t.has(a) or a in ["fwd", "back", "left", "right", "next_power", "prev_power", "cruise", "keys", "look_left", "look_right", "look_up", "look_down"])
+	_rebinding()
 	for q: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]: ok("%s on a controller" % q[0], InputMap.action_get_events(q[0]).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == q[1]))
 	var used := {}
 	for id: String in TouchPad.BTNS: used[TouchPad.BTNS[id][0]] = 1

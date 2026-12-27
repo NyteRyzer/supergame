@@ -6,6 +6,7 @@ var world: World
 var eye: Eye
 var hero: Hero
 var _save_t := 60.0
+var _had_mouse := false
 
 
 func _ready() -> void:
@@ -68,8 +69,13 @@ func _process(dt: float) -> void:
 	_pace(dt); Coach.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
 	if _save_t < 0.0: _save_t = 60.0; Game.save()
 	if Game.s.way.has("x") and not hero.indoors and Vector2(Game.s.way.x - hero.global_position.x, Game.s.way.z - hero.global_position.z).length() < 14.0: Game.s.way = {}; Sfx.play("card")
-	if Game.hud.modal: return
-	if Input.is_action_just_pressed("phone"): Game.hud.open(Phone.new())
+	var has := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if Game.hud.modal: _had_mouse = false; return
+	if _had_mouse and not has: _had_mouse = false; Game.hud.open(Options.Pause.new()); return      # a browser takes the mouse back on Esc and does not say so
+	_had_mouse = has
+	if Game.hud.cool > 0.0: return      # the press that closed a page must not open the next one
+	if Input.is_action_just_pressed("keys"): Game.hud.open(Options.Keys.new())
+	elif Input.is_action_just_pressed("phone"): Game.hud.open(Phone.new())
 	elif Input.is_action_just_pressed("map"): Game.hud.open(BigMap.new())
 	elif Input.is_action_just_pressed("menu"): Game.hud.open(Options.Pause.new())
 
@@ -84,6 +90,7 @@ func _pace(dt: float) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and Game.playing: Game.save()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Game.playing and Game.hud and not Game.quiet and not Game.hud.modal and not Net.online() and not Game.pad and not OS.has_feature("mobile"): Game.hud.open(Options.Pause.new())
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and Game.hud:
 		if Game.hud.screens.is_empty() and Game.playing: Game.hud.open(Options.Pause.new())
 		elif not Game.hud.screens.is_empty() and (Game.hud.screens.back() as Screen).closable: (Game.hud.screens.back() as Screen).close()

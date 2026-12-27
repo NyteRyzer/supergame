@@ -84,9 +84,9 @@ func open(c: Control) -> void:
 	focus_first(c)
 
 
-func focus_first(c: Control) -> void:
+func focus_first(c: Control, always := false) -> void:
 	await get_tree().process_frame
-	if not is_instance_valid(c) or not Game.pad: return
+	if not is_instance_valid(c) or not (Game.pad or always): return
 	for b: Control in c.find_children("*", "Control", true, false):
 		if b.focus_mode == Control.FOCUS_ALL and b.is_visible_in_tree() and not (b is Button and b.disabled): b.grab_focus(); return
 
@@ -112,7 +112,7 @@ func hit() -> void: combo += 1; combo_t = 2.6
 
 # ------------------------------------------------------------------ frame
 func _process(dt: float) -> void:
-	_keyboard()
+	_keyboard(); _edges(dt)
 	for a: Array in toasts: a[2] += dt
 	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < 5.5)
 	for a: Array in pays: a[2] += dt
@@ -137,9 +137,50 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if modal or not Game.playing: return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Game.hero.eye.look(e.relative.x, e.relative.y)
-	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.device != InputEvent.DEVICE_ID_EMULATION: Game.grab_mouse()
+	if modal: _page_keys(e); return
+	if not Game.playing: return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Game.hero.eye.mouse(e.screen_relative)
+	elif e is InputEventMouseMotion and _loose > 1 and not Game.touch: Game.hero.eye.mouse(e.relative)
+	elif e is InputEventMouseButton and e.pressed and e.button_index <= MOUSE_BUTTON_MIDDLE and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.device != InputEvent.DEVICE_ID_EMULATION: _take_mouse()
+
+
+## The click that takes the mouse back is not a punch. Some browsers never hand the mouse over: after two tries clicks count
+## as punches again, moving the pointer turns the view, and holding it at the edge of the picture keeps turning.
+var _loose := 0
+func _take_mouse() -> void:
+	Game.grab_mouse()
+	if _loose < 2: cool = .16
+	if DisplayServer.get_name() == "headless": return
+	await get_tree().create_timer(.7).timeout
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: _loose = 0
+	elif not modal: _loose += 1
+
+
+func _edges(dt: float) -> void:
+	if _loose < 2 or modal or not Game.playing or Game.pad or Game.touch or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: return
+	var v := get_viewport().get_visible_rect().size; var p := get_viewport().get_mouse_position() / v * 2.0 - Vector2.ONE; var k := Vector2(signf(p.x) * smoothstep(.72, 1.0, absf(p.x)), signf(p.y) * smoothstep(.8, 1.0, absf(p.y)))
+	if maxf(absf(p.x), absf(p.y)) <= 1.0 and k.length() > .01: Game.hero.eye.look(k.x * 900.0 * dt, k.y * 420.0 * dt)
+
+
+## Every page works without a mouse: the walking keys or the arrows move, the use key or Enter chooses.
+func _page_keys(e: InputEvent) -> void:
+	if not e is InputEventKey or not e.pressed: return
+	var at := get_viewport().gui_get_focus_owner(); var top: Control = screens.back(); var here := at != null and top.is_ancestor_of(at)
+	for q: Array in [["fwd", "ui_up"], ["back", "ui_down"], ["left", "ui_left"], ["right", "ui_right"]]:
+		if not (e.is_action(q[0]) or e.is_action(q[1])): continue
+		get_viewport().set_input_as_handled()
+		if here: _send_ui(q[1])
+		else: focus_first(top, true)
+		return
+	if e.echo or not (e.is_action("use") or e.is_action("ui_accept")): return
+	get_viewport().set_input_as_handled()
+	if here: _send_ui("ui_accept")
+	elif top is Screen.Ask and (top as Screen.Ask).options.size() == 1: (top as Screen).close(0)
+	else: focus_first(top, true)
+
+
+func _send_ui(a: String) -> void:
+	for on: bool in [true, false]: var ev := InputEventAction.new(); ev.action = a; ev.pressed = on; Input.parse_input_event(ev)
 
 
 class Board extends Control:
@@ -216,7 +257,7 @@ class Board extends Control:
 			_glyph(id, r.get_center(), own)
 			var cd: float = h._cd.get(id, 0.0)
 			if cd > 0.0: draw_rect(Rect2(r.position, Vector2(52, 52 * clampf(cd / 1.4, 0, 1))), Color(Ink.LINE, .55))
-			if not Game.pad: Ink.text(self, r.position + Vector2(4, 16), str(i + 1), 15, Color("fffaf0"), true, 7, Ink.LINE)
+			if not Game.pad: Ink.text(self, r.position + Vector2(4, 16), Game.key(id).left(7), 15, Color("fffaf0"), true, 7, Ink.LINE)
 		Ink.text(self, Vector2(x + ids.size() * 62 - 10, y - 10), Rules.bal().powers[h.pick].name if Game.tier(h.pick) else "", 18, Color("fffaf0"), true, 8, Ink.LINE, HORIZONTAL_ALIGNMENT_RIGHT)
 
 	func _glyph(id: String, c: Vector2, own: bool) -> void:
@@ -235,6 +276,7 @@ class Board extends Control:
 		if not h._near.is_empty() and not (hud.prompt != "" and Game.pad) and (h.suited or h._near.do in ["person", "brace", "release", "down", "drop", "scenery", "car"]): list.append([Game.key("grab"), h._near.label])
 		if h.held: list.append([Game.key("light"), "Swing" if h.held.is_long() else "Throw"]); if h.held.is_long(): list.append([Game.key("heavy"), "Throw"])
 		if h.gripped: list.append([Game.key("light"), "Throw"])
+		if h.cruise: list.append([Game.key("cruise"), "Cruising. Press to stop"])
 		var y := hh - 96.0 - (30.0 if Game.touch else 0.0)
 		if hud.hint_t > 0.0 and hud.hint != "":
 			var lines := _wrap(hud.hint, 20, 560); var bw := 0.0

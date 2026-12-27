@@ -44,7 +44,7 @@ func make_card(w: float, h: float, t: String, scroll := false) -> VBoxContainer:
 	if closable: head.add_child(Ink.button("X", close, 20, Ink.PAPER, true))
 	body = Ink.col(10); body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if scroll:
-		var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.follow_focus = true; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; col.add_child(sc); sc.add_child(body)
+		var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.follow_focus = true; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; col.add_child(sc); var gap := MarginContainer.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gap.add_theme_constant_override("margin_right", 16); gap.add_theme_constant_override("margin_bottom", 6); sc.add_child(gap); gap.add_child(body)
 	else: body.size_flags_vertical = Control.SIZE_EXPAND_FILL; col.add_child(body)
 	return body
 

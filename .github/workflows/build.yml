@@ -64,6 +64,9 @@ jobs:
           timeout 300 ~/godot/godot --headless --path . --fixed-fps 60 res://tests/play/controls.tscn -- 1280 720
           timeout 300 ~/godot/godot --headless --path . --fixed-fps 60 res://tests/play/controls.tscn -- 2400 1080 cutout
 
+      - name: Test keyboard play
+        run: timeout 300 ~/godot/godot --headless --path . --fixed-fps 60 res://tests/play/keys.tscn
+
       - name: Test saving and carrying on
         run: XDG_DATA_HOME=$(mktemp -d) timeout 300 ~/godot/godot --headless --path . --fixed-fps 60 res://tests/play/resume.tscn
 

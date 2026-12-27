@@ -15,6 +15,9 @@ var blue := 0.0              # Blueprint view, 0..1
 var cine: Array = []         # fixed shot [position, look at] used by cut scenes
 var _p := Vector3.ZERO
 var _roll := 0.0
+var _turn := Vector2.ZERO    # how fast the arrow keys are turning the view
+var _keys := false           # steering by keys: the view swings round behind you
+var _still := 0.0            # since the view was last turned by hand
 
 
 func _ready() -> void:
@@ -23,13 +26,33 @@ func _ready() -> void:
 
 
 func look(dx: float, dy: float) -> void:
-	var s: float = .0028 * Game.opts.sens
+	var s: float = .0028 * Game.opts.sens * (.7 if target and target.beam != "" else 1.0)
 	yaw = wrapf(yaw - dx * s, -PI, PI)
 	pitch = clampf(pitch - dy * s * (-1.0 if Game.opts.invert else 1.0), -1.35, 1.25)
 
 
 func shake(v: float) -> void:
 	if Game.opts.shake: _shake = minf(maxf(_shake, v), 1.0)
+
+
+## The mouse. Counted in real screen movement, so the feel does not change with the size of the window.
+func mouse(d: Vector2) -> void:
+	d = d.limit_length(400.0) * .68; look(d.x, d.y)
+	if d.length() > 1.0: _keys = false
+
+
+## Arrow keys turn the view, gently at first so a tap is a small nudge. With no mouse in use it also drifts round behind you as you walk.
+func _by_keys(dt: float) -> void:
+	var k := Input.get_vector("look_left", "look_right", "look_up", "look_down") if not target.busy() else Vector2.ZERO
+	_still = 0.0 if k.length() > .1 else _still + dt
+	if k.length() > .1: _keys = true
+	_turn = _turn.lerp(k, 1.0 - exp((-7.0 if k.length() > .1 else -16.0) * dt))
+	if _turn.length() > .01:
+		var s := float(Game.opts.get("k_sens", 1.0)) * (.55 if target.beam != "" else 1.0)
+		yaw = wrapf(yaw - _turn.x * 2.9 * s * dt, -PI, PI); pitch = clampf(pitch - _turn.y * 1.7 * s * dt * (-1.0 if Game.opts.invert else 1.0), -1.35, 1.25)
+	if not _keys or Game.pad or Game.touch or _still < .35 or not Game.opts.get("k_follow", true) or target.busy() or target.act != "" or target.beam != "": return
+	var v := target.velocity; var off := wrapf(atan2(-v.x, -v.z) - yaw, -PI, PI)
+	if Vector2(v.x, v.z).length() > 2.0 and absf(off) < 2.3: yaw = wrapf(yaw + off * (1.0 - exp(-1.5 * dt)), -PI, PI)
 
 
 ## Two-tone frame on a heavy hit.
@@ -53,6 +76,7 @@ func _process(dt: float) -> void:
 	if target == null: return
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if stick.length() > .16 and not target.busy(): look(stick.x * dt * 1100.0, stick.y * dt * 800.0)
+	_by_keys(dt)
 	var sp := target.velocity.length()
 	var bo := target.boost_k
 	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0)

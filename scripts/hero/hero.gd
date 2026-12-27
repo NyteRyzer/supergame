@@ -39,7 +39,15 @@ var frozen := false          # cut scenes, menus, desks
 var pick := "wave"           # the power on the controller's cast button
 var pose_hint := ""          # sit, type, phone, photo...
 var emote := ""
+var cruise := false          # keeps going forward by itself
+var fast := false            # running, or flying hard
 
+var _want := ""              # a press that came a little early, kept until it can happen
+var _want_t := 0.0
+var _hop_t := 0.0            # jump pressed just before landing
+var _punch_t := 0.0          # how long the punch button has been down
+var _fast_t := 9.0           # since the run key last went down
+var _rush := false           # run key tapped twice and held: supersonic
 var _act_hit := false
 var _target: Node3D
 var _chain := 0
@@ -150,7 +158,12 @@ func _physics_process(dt: float) -> void:
 	var mv := Vector2.ZERO
 	if not busy_now and mode != KO:
 		mv = Input.get_vector("left", "right", "fwd", "back")
-		_buttons()
+		_buttons(dt)
+		mv = _pace(dt, mv)
+	else:
+		_want = ""; _rush = false
+		if not cruise: fast = false
+	if frozen or indoors or mode == KO: cruise = false
 	blocking = not busy_now and Input.is_action_pressed("block") and not (Game.pad and mode == FLY) and held == null and carrying == null and mode != KO and not indoors
 	match mode:
 		WALK, AIR: _on_foot(dt, mv, busy_now)
@@ -162,20 +175,46 @@ func _physics_process(dt: float) -> void:
 	if _near_t < 0.0: _near_t = .12; _near = _look_for_grab()
 
 
-func _buttons() -> void:
+## Run, supersonic and cruise, worked out from what is held, tapped twice or switched on.
+func _pace(dt: float, mv: Vector2) -> Vector2:
+	var down := Input.is_action_pressed("fast"); var tap := Input.is_action_just_pressed("fast"); var keys := not Game.pad and not Game.touch
+	_fast_t += dt
+	if tap:
+		_rush = keys and _fast_t < .32; _fast_t = 0.0
+	if not down: _rush = false
+	if keys and Game.opts.get("run_toggle", false):
+		if tap: fast = not fast or _rush
+		if mv.length() < .1 and not cruise: fast = false
+	elif cruise:
+		if tap: fast = not fast or _rush
+	else: fast = down
+	if indoors: return mv
+	if Input.is_action_just_pressed("cruise"):
+		cruise = not cruise
+		if not cruise: fast = down
+		Sfx.play("tick")
+	elif cruise and (Input.is_action_just_pressed("back") or Input.is_action_just_pressed("fwd")): cruise = false; fast = down
+	if cruise: mv = Vector2(mv.x, -1.0).limit_length(1.0)
+	return mv
+
+
+func _buttons(dt: float) -> void:
 	if _jump_t > 9.0: _jump_t = 9.0
 	if indoors:
 		return
-	if Input.is_action_just_pressed("jump"):
+	_hop_t -= dt
+	if Input.is_action_just_pressed("jump") or (_hop_t > 0.0 and mode == WALK):
 		if mode == WALK and _coyote > 0.0:
-			velocity.y = 7.6; mode = AIR; _jump_t = 0.0; Sfx.play("hop"); emote = ""
-		elif mode == AIR: take_off()
+			velocity.y = 7.6; mode = AIR; _jump_t = 0.0; _hop_t = 0.0; Sfx.play("hop"); emote = ""
+		elif mode == AIR:
+			# at the end of a hop this is the next hop, pressed a moment early, and not a wish to fly
+			var near := test_move(global_transform, Vector3(0, -.9, 0)) or global_position.y - Plan.ground(global_position.x, global_position.z) < .9
+			if near and velocity.y < -2.0 and velocity.y > -11.0: _hop_t = .22
+			else: take_off()
 	if Input.is_action_just_pressed("fly"):
 		if mode == FLY: mode = AIR; boost_k = 0.0
 		else: take_off()
-	if Input.is_action_just_pressed("light"): attack(false)
-	if Input.is_action_just_pressed("heavy"): attack(true)
-	if Input.is_action_just_pressed("grab"): grab()
+	_moves(dt)
 	for q in ["next_power", "prev_power"]:
 		if Input.is_action_just_pressed(q): _cycle(1 if q == "next_power" else -1)
 	if Input.is_action_just_pressed("wave"): pick = "wave"; shockfront()
@@ -186,7 +225,30 @@ func _buttons() -> void:
 	if Input.is_action_just_pressed("sight"): blueprint()
 	if Input.is_action_just_pressed("suit"): change()
 	if Input.is_action_just_pressed("mask"): toggle_mask()
-	if Input.is_action_just_pressed("dodge") and not (mode == FLY and Input.is_action_pressed("fwd") and Foe.nearest(global_position, 14.0) == null): dodge()
+
+
+## Hits, grabs and dodges. A press during another move waits its turn for a moment instead of being lost.
+func _moves(dt: float) -> void:
+	for a: String in ["light", "heavy", "grab", "dodge"]:
+		if not Input.is_action_just_pressed(a): continue
+		if a == "dodge" and mode == FLY and Input.is_action_pressed("fwd") and Foe.nearest(global_position, 14.0) == null: continue      # that one breaks the sound barrier
+		_want = a; _want_t = .32
+	_punch_t = _punch_t + dt if Input.is_action_pressed("light") else 0.0
+	if _want == "" and _punch_t > .4 and _chain_t < 1.2 and held == null and gripped == null and Foe.best(global_position, eye.forward(), 6.0) != null: _want = "light"; _want_t = .1      # hold to keep punching
+	if _want == "": return
+	_want_t -= dt; var now := false
+	match _want:
+		"light", "heavy": now = act == "" or act_t >= .72
+		"grab": now = act == "" or act_t >= .6
+		"dodge": now = _cd.get("dodge", 0.0) <= 0.0
+	if now:
+		var w := _want; _want = ""
+		match w:
+			"light": attack(false)
+			"heavy": attack(true)
+			"grab": grab()
+			"dodge": dodge()
+	elif _want_t <= 0.0: _want = ""
 
 
 func _cycle(d: int) -> void:
@@ -225,7 +287,7 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var h: Dictionary = Rules.bal().hero
 	var bs := eye.flat() if eye else Basis()
 	var dir := bs * Vector3(mv.x, 0, mv.y)
-	var super_ := not busy_now and Input.is_action_pressed("fast") and dir.length() > .1 and not indoors and carrying == null and (held == null or not held.is_car())
+	var super_ := not busy_now and fast and dir.length() > .1 and not indoors and carrying == null and (held == null or not held.is_car())
 	var top: float = h.superspeed * Game.stat("flight", "speed") if super_ else (6.6 if not indoors else 3.8)
 	if held or carrying or gripped: top = minf(top, 5.5)
 	if blocking: top = 2.2
@@ -272,19 +334,23 @@ func take_off() -> void:
 func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var h: Dictionary = Rules.bal().hero
 	var f := eye.forward(); var right := eye.flat().x
-	var dir := f * -mv.y + right * mv.x
+	var ahead := f
+	if f.y < 0.0 and mv.y < 0.0 and not (busy_now or Input.is_action_pressed("sink")):
+		# looking slightly down near the street skims along it; look well down, or sink, to land
+		var up := global_position.y - Plan.ground(global_position.x, global_position.z)
+		ahead.y *= lerpf(smoothstep(1.5, 11.0, up), 1.0, smoothstep(.34, .56, -f.y))
+	var dir := ahead * -mv.y + right * mv.x
 	if not busy_now:
 		dir.y += (1.0 if Input.is_action_pressed("jump") else 0.0) - Input.get_action_strength("sink")
 	dir = dir.limit_length(1.0)
 	var mul := Game.stat("flight", "speed")
-	var fast := not busy_now and Input.is_action_pressed("fast")
 	var top: float = (h.fly_fast if fast else h.fly) * mul
 	if held and held.is_car(): top = minf(top, 46.0 * mul)
 	if carrying: top = minf(top, 40.0)
 	if blocking: top *= .3
 	if act != "" and act != "throw": top *= .2
 	if bracing > .1: top = 0.0
-	var boosting := not busy_now and Input.is_action_pressed("dodge") and mv.y < -.3 and carrying == null and held == null and _dodge <= 0.0 and act == ""
+	var boosting := not busy_now and (Input.is_action_pressed("dodge") or _rush) and mv.y < -.3 and carrying == null and held == null and _dodge <= 0.0 and act == ""
 	if boosting and boost_k < .05 and charge < 8.0: boosting = false
 	if boosting and charge > 0.0:
 		if boost_k < .05:
@@ -313,7 +379,7 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if water and global_position.y < Plan.SEA + 7 and velocity.length() > 30.0 and randf() < dt * 30: Game.fx.spray(global_position - velocity * .02, clampf(velocity.length() / 60.0, .7, 2.0))
 	var down := before.y
 	if _floor() and (dir.y < -.2 or velocity.length() < 5.0) and not water:
-		mode = WALK; _touch_down(-down); return
+		mode = WALK; cruise = false; _touch_down(-down); return
 	var sp := velocity.length(); var vd := velocity
 	if act != "" and is_instance_valid(_target): _face(_target.global_position - global_position, dt, 24.0)
 	elif sp > 3.0 and Vector2(vd.x, vd.z).length() > 1.5:
@@ -414,7 +480,7 @@ func dmg(base: float) -> float:
 func _punch() -> void:
 	var heavy := act == "heavy" or act == "upper"
 	var p := chest() + fwd() * 1.0
-	var f: Foe = _target if _target is Foe and is_instance_valid(_target) and not _target.down else null
+	var f: Foe = _target if is_instance_valid(_target) and _target is Foe and not _target.down else null
 	if f and f.center().distance_to(chest()) > 2.6 + f.reach: f = null
 	if f == null: f = Foe.best(global_position, fwd(), 2.6)
 	if f:

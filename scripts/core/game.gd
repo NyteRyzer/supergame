@@ -48,6 +48,7 @@ func _ready() -> void:
 
 
 func save_opts() -> void:
+	if quiet: return
 	var f := FileAccess.open("user://options.json", FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(opts))
 
@@ -171,15 +172,18 @@ func bump(k: String) -> int:
 
 
 # ------------------------------------------------------------------ input map
+## Keys are stored by where they sit on the keyboard, so WASD is the same shape on every layout. Mouse buttons are negative numbers.
 const KEYS := {
-	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sink": [KEY_CTRL, KEY_C], "fast": [KEY_SHIFT],
-	"dodge": [KEY_Q], "wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E], "suit": [KEY_T], "mask": [KEY_H],
-	"phone": [KEY_TAB, KEY_P], "map": [KEY_M], "menu": [KEY_ESCAPE], "fly": [KEY_X], "track": [KEY_G], "cast": [], "next_power": [], "prev_power": [],
+	"fwd": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "jump": [KEY_SPACE], "sink": [KEY_C, KEY_CTRL], "fast": [KEY_SHIFT], "cruise": [KEY_Z],
+	"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN],
+	"light": [-MOUSE_BUTTON_LEFT, KEY_J], "heavy": [-MOUSE_BUTTON_RIGHT, KEY_K], "cast": [-MOUSE_BUTTON_MIDDLE, KEY_L], "dodge": [KEY_Q], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E],
+	"wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "next_power": [-MOUSE_BUTTON_WHEEL_DOWN], "prev_power": [-MOUSE_BUTTON_WHEEL_UP],
+	"suit": [KEY_T], "mask": [KEY_H], "fly": [KEY_X], "phone": [KEY_TAB, KEY_P], "map": [KEY_M], "track": [KEY_G], "keys": [KEY_F1], "menu": [KEY_ESCAPE],
 }
+const WALK_KEYS := {"fwd": KEY_UP, "back": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT}
 const PADS := {"jump": JOY_BUTTON_A, "grab": JOY_BUTTON_B, "use": JOY_BUTTON_B, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_LEFT_SHOULDER, "cast": JOY_BUTTON_RIGHT_SHOULDER, "fly": JOY_BUTTON_LEFT_STICK, "sight": JOY_BUTTON_RIGHT_STICK,
 	"suit": JOY_BUTTON_DPAD_UP, "mask": JOY_BUTTON_DPAD_DOWN, "prev_power": JOY_BUTTON_DPAD_LEFT, "next_power": JOY_BUTTON_DPAD_RIGHT, "phone": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START}
 const AXES := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "block": [JOY_AXIS_TRIGGER_LEFT, 1.0], "sink": [JOY_AXIS_TRIGGER_LEFT, 1.0], "fast": [JOY_AXIS_TRIGGER_RIGHT, 1.0]}
-const KEY_TEXT := {"jump": "Space", "sink": "Ctrl", "fast": "Shift", "dodge": "Q", "wave": "1", "slam": "2", "heat": "3", "frost": "4", "sight": "5", "block": "R", "grab": "F", "use": "E", "suit": "T", "mask": "H", "phone": "Tab", "map": "M", "menu": "Esc", "light": "Left click", "heavy": "Right click", "fly": "X", "track": "G", "cast": "Middle click", "move": "WASD", "look": "Mouse"}
 const PAD_TEXT := {"jump": "A", "grab": "B", "use": "B", "light": "X", "heavy": "Y", "dodge": "LB", "cast": "RB", "wave": "RB", "slam": "RB", "heat": "RB", "frost": "RB", "sight": "R3", "fly": "L3", "suit": "D-pad up", "mask": "D-pad down", "phone": "View", "map": "View", "menu": "Menu", "block": "LT", "sink": "LT", "fast": "RT", "track": "View", "move": "Left stick", "look": "Right stick"}
 const TOUCH_TEXT := {"jump": "UP", "grab": "GRAB", "use": "USE", "light": "HIT", "heavy": "HEAVY", "dodge": "BOOST", "cast": "POWER", "wave": "POWER", "slam": "POWER", "heat": "POWER", "frost": "POWER", "suit": "SUIT", "mask": "MASK", "phone": "PHONE", "map": "MAP", "menu": "MENU", "block": "GUARD", "sink": "DOWN", "fast": "FAST", "fly": "FLY", "sight": "X-RAY", "track": "PHONE", "move": "Left thumb", "look": "Right thumb"}
 
@@ -187,13 +191,9 @@ var pad := false            # the last thing touched was a controller
 
 
 func _actions() -> void:
-	for a: String in KEYS:
-		_act(a)
-		for k: int in KEYS[a]:
-			var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
-	for q: Array in [["light", MOUSE_BUTTON_LEFT], ["heavy", MOUSE_BUTTON_RIGHT], ["cast", MOUSE_BUTTON_MIDDLE], ["next_power", MOUSE_BUTTON_WHEEL_DOWN], ["prev_power", MOUSE_BUTTON_WHEEL_UP]]:
-		_act(q[0])
-		var m := InputEventMouseButton.new(); m.button_index = q[1]; InputMap.action_add_event(q[0], m)
+	for a: String in KEYS: _act(a)
+	bind_keys()
+	for a in ["ui_focus_next", "ui_focus_prev"]: InputMap.action_erase_events(a)      # Tab is the phone; arrows and WASD move around a page
 	for a: String in PADS:
 		var j := InputEventJoypadButton.new(); j.button_index = PADS[a]; j.device = -1; InputMap.action_add_event(a, j)
 	for a: String in AXES:
@@ -203,6 +203,97 @@ func _actions() -> void:
 	# Godot leaves A and B out of its menu actions, so a controller could move around a menu but not press anything.
 	for q: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
 		var j := InputEventJoypadButton.new(); j.button_index = q[1]; j.device = -1; InputMap.action_add_event(q[0], j)
+
+
+## The keys an action has now: yours if you changed them, otherwise the usual ones.
+func bound(a: String) -> Array:
+	var mine: Dictionary = opts.get("binds", {})
+	if mine.has(a) and mine[a] is Array: return (mine[a] as Array).map(func(v: Variant) -> int: return int(v))
+	var k: Array = KEYS.get(a, []).duplicate()
+	# Ctrl with W closes a browser tab, and Ctrl with an arrow or a click means something else on a Mac
+	if a == "sink" and (OS.has_feature("web") or OS.has_feature("macos") or OS.has_feature("web_macos")): k.erase(KEY_CTRL)
+	return k
+
+
+## Hands every action its keys and mouse buttons, leaving controller buttons alone.
+func bind_keys() -> void:
+	_names.clear()
+	for a: String in KEYS:
+		for e in InputMap.action_get_events(a): if e is InputEventKey or e is InputEventMouseButton: InputMap.action_erase_event(a, e)
+		for c: int in bound(a):
+			if c > 0: var e := InputEventKey.new(); e.physical_keycode = c as Key; InputMap.action_add_event(a, e)
+			elif c < 0: var m := InputEventMouseButton.new(); m.button_index = -c as MouseButton; InputMap.action_add_event(a, m)
+
+
+## Gives an action a key. Whoever had that key gets the old one in return, so nothing is left without one by accident.
+## Returns the action it was taken from, or "".
+func rebind(a: String, slot: int, code: int) -> String:
+	var k := bound(a); var old: int = k[slot] if slot < k.size() else 0; var from := ""
+	if code in k:
+		if slot < k.size() and k[slot] != code: k[k.find(code)] = old; k[slot] = code
+	else:
+		for b: String in KEYS:
+			var q := bound(b)
+			if b == a or not code in q: continue
+			from = b
+			if old != 0: q[q.find(code)] = old
+			else: q.erase(code)
+			_keep(b, q)
+		if slot < k.size(): k[slot] = code
+		else: k.append(code)
+	_keep(a, k); bind_keys(); save_opts(); return from
+
+
+func unbind(a: String, slot: int) -> void:
+	var k := bound(a)
+	if slot < k.size() and k.size() > 1: k.remove_at(slot); _keep(a, k); bind_keys(); save_opts()
+
+
+func _keep(a: String, k: Array) -> void:
+	if not opts.get("binds") is Dictionary: opts["binds"] = {}
+	opts.binds[a] = k
+
+
+func usual_keys() -> void: opts.erase("binds"); bind_keys(); save_opts()
+
+
+## Arrow keys either turn the camera or walk.
+func arrows_walk() -> bool: return KEY_UP in bound("fwd")
+func set_arrows(walk: bool) -> void:
+	for a: String in WALK_KEYS:
+		var look: String = {"fwd": "look_up", "back": "look_down"}.get(a, "look_" + a); var k := bound(a); var l := bound(look); var c: int = WALK_KEYS[a]
+		k.erase(c); l.erase(c)
+		if walk: k.append(c)
+		else: l.append(c)
+		_keep(a, k); _keep(look, l)
+	bind_keys(); save_opts()
+
+
+var _names := {}           # action -> what its key says
+var _caps := {}            # key position -> the letter printed there, learned as you type
+
+## What is written on a key or mouse button.
+func code_name(c: int) -> String:
+	if c == 0: return "None"
+	if c < 0: return {-1: "Left click", -2: "Right click", -3: "Middle click", -4: "Wheel up", -5: "Wheel down", -8: "Side button 1", -9: "Side button 2"}.get(c, "Mouse %d" % -c)
+	if _caps.has(c): return _caps[c]
+	if c in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]: return {KEY_UP: "Up arrow", KEY_DOWN: "Down arrow", KEY_LEFT: "Left arrow", KEY_RIGHT: "Right arrow"}[c]
+	if c == KEY_ESCAPE: return "Esc"
+	var k := c
+	if c < 128 and c != KEY_SPACE and DisplayServer.get_name() in ["Windows", "macOS", "X11", "Wayland"]: k = DisplayServer.keyboard_get_keycode_from_physical(c as Key)
+	return OS.get_keycode_string(k as Key)
+
+
+func key_text(a: String) -> String:
+	if _names.has(a): return _names[a]
+	var t := ""
+	match a:
+		"move":
+			var p: Array = ["fwd", "left", "back", "right"].map(func(q: String) -> String: return code_name(bound(q)[0] if not bound(q).is_empty() else 0))
+			t = "Arrow keys" if p[0] == "Up arrow" else "".join(p) if p.all(func(q: String) -> bool: return q.length() == 1) else ", ".join(p)
+		"look": t = "Mouse"
+		_: var k := bound(a); t = code_name(k[0] if not k.is_empty() else 0)
+	_names[a] = t; return t
 
 
 func _act(a: String) -> void:
@@ -215,6 +306,9 @@ func _input(e: InputEvent) -> void:
 	elif e.device == InputEvent.DEVICE_ID_EMULATION: pass      # a tap also arrives as a pretend mouse
 	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3.0):
 		pad = false; touch = touch and OS.has_feature("mobile")
+	if e is InputEventKey and e.pressed and e.physical_keycode >= KEY_A and e.physical_keycode <= KEY_Z and e.keycode >= KEY_A and e.keycode <= KEY_Z:
+		var was: String = code_name(e.physical_keycode); _caps[int(e.physical_keycode)] = OS.get_keycode_string(e.keycode)
+		if was != _caps[int(e.physical_keycode)]: _names.clear()
 
 
 ## Hides the pointer and lets it steer the camera, on machines that have one.
@@ -224,7 +318,7 @@ func grab_mouse() -> void:
 
 ## What to call a control in prompts, for whatever the player is holding.
 func key(a: String) -> String:
-	return (PAD_TEXT if pad else TOUCH_TEXT if touch else KEY_TEXT).get(a, a)
+	return PAD_TEXT.get(a, a) if pad else TOUCH_TEXT.get(a, a) if touch else key_text(a)
 
 
 ## Short buzz on a controller or phone.

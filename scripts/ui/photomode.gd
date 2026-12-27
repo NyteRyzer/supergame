@@ -18,6 +18,7 @@ func build() -> void:
 func _process(dt: float) -> void:
 	super(dt); _flash = maxf(_flash - dt * 2.5, 0); var h := Game.hero
 	var st := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)); if st.length() > .2: _yaw -= st.x * dt * 2; _pitch += st.y * dt * 1.5
+	var ks := Input.get_vector("look_left", "look_right", "look_up", "look_down"); _yaw -= (ks.x + Input.get_axis("left", "right")) * dt * 1.8; _pitch -= ks.y * dt * 1.2
 	_d = clampf(_d + (Input.get_action_strength("back") - Input.get_action_strength("fwd")) * dt * 4, 1.4, 14.0); _pitch = clampf(_pitch, -.5, 1.3)
 	var c := h.global_position + Vector3(0, 1.2, 0); h.eye.cine = [c + Basis.from_euler(Vector3(-_pitch, _yaw, 0)).z * _d, c]
 

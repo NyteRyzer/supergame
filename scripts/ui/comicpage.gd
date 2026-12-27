@@ -48,7 +48,7 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("ui_accept") or e.is_action_pressed("jump"): get_viewport().set_input_as_handled(); _next()
+	if e.is_action_pressed("ui_accept") or e.is_action_pressed("jump") or e.is_action_pressed("use"): get_viewport().set_input_as_handled(); _next()
 
 
 func _draw() -> void:
