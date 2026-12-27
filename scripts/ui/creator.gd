@@ -32,7 +32,7 @@ func _tab(i: int) -> void:
 			_pick("Extras", {"": "None", "glasses": "Glasses", "backpack": "Backpack", "beard": "Beard"}, L.extra[0] if not L.extra.is_empty() else "", func(k: Variant) -> void: L.extra = [] if k == "" else [k])
 		1:
 			_line("Hero name", "hero_name"); var ss := {}; for id: String in Rules.suits().starter: ss[id] = Rules.suits().suits[id].name
-			_pick("First suit", ss, Game.s.suit, func(k: Variant) -> void: Game.s.suit = k); page.add_child(Ink.label(Rules.suits().suits[Game.s.suit].blurb, 19, false, Ink.LINE, 600)); page.add_child(Ink.label("Two more are already in your closet. Eight others hang in Bess Rivet's shop.", 17, false, Ink.DIM, 600))
+			_pick("First suit", ss, Game.s.suit, func(k: Variant) -> void: Game.s.suit = k); page.add_child(Ink.label(Rules.suits().suits[Game.s.suit].blurb, 19, false, Ink.LINE, 600)); page.add_child(Ink.label("Two more are already in your closet. Eleven others hang in Bess Rivet's shop.", 17, false, Ink.DIM, 600))
 			page.add_child(Ink.label("Wear the mask. If a pedestrian sees you use powers with your face showing, the city fines you $20 every time.", 19, false, Ink.RED, 600))
 		2:
 			page.add_child(Ink.label("WHAT YOU DO ALL DAY", 24, true, Ink.TEAL)); for id: String in Rules.bal().paths: _card(Rules.bal().paths[id].name, Rules.bal().paths[id].line, Game.s.path == id, func() -> void: Game.s.path = id)

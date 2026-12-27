@@ -39,7 +39,7 @@ pages point to what makes that kind of game stick. We use the lessons, not the c
 | What works there | How it shows up here |
 | --- | --- |
 | School with classes, tests and homework against a secret identity | College path with classes, homework, exams, GPA; Daily Star path with deadlines |
-| A deep, varied crime system | Eight kinds of emergency that spawn in the world, plus three story fights |
+| A deep, varied crime system | Twelve kinds of emergency that spawn in the world, plus three story fights |
 | Catching people who are falling | Window-washer rescue, solved with flight |
 | Collecting suits | Suit shop and wardrobe |
 | Suit damage and repairs | Suit condition; at zero the mask tears off and the fine rule bites |
