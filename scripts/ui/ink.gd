@@ -90,7 +90,7 @@ static func theme() -> Theme:
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]: t.set_color(k, "Button", LINE)
 	t.set_color("font_disabled_color", "Button", DIM)
 	t.set_color("font_color", "Label", LINE)
-	t.set_stylebox("panel", "PanelContainer", box(PAPER, 4, 14, 7)); t.set_stylebox("normal", "LineEdit", box(Color("fffdf4"), 3, 8, 0)); t.set_stylebox("focus", "LineEdit", box(Color("fffdf4"), 4, 8, 0)); t.set_color("font_color", "LineEdit", LINE); t.set_color("caret_color", "LineEdit", LINE)
+	t.set_stylebox("panel", "PanelContainer", box(PAPER, 4, 14, 7)); t.set_stylebox("normal", "LineEdit", box(Color("fffdf4"), 3, 8, 0)); t.set_stylebox("focus", "LineEdit", box(Color("fffdf4"), 4, 8, 0)); t.set_color("font_color", "LineEdit", LINE); t.set_color("caret_color", "LineEdit", LINE); t.set_color("font_placeholder_color", "LineEdit", DIM); t.set_font_size("font_size", "LineEdit", 20)
 	var g := StyleBoxFlat.new(); g.bg_color = LINE; g.set_content_margin_all(4); t.set_stylebox("slider", "HSlider", g)
 	var ga := StyleBoxFlat.new(); ga.bg_color = ORANGE; ga.set_content_margin_all(4); t.set_stylebox("grabber_area", "HSlider", ga); t.set_stylebox("grabber_area_highlight", "HSlider", ga)
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0, 0, 0, .12); sb.set_content_margin_all(4); t.set_stylebox("scroll", "VScrollBar", sb)

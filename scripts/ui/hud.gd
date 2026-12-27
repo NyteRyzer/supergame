@@ -238,7 +238,7 @@ class Board extends Control:
 		if hud.hint_t > 0.0 and hud.hint != "":
 			var lines := _wrap(hud.hint, 20, 560); var bw := 0.0
 			for s: String in lines: bw = maxf(bw, Ink.width(s, 20))
-			var r := Rect2(w * .5 - bw * .5 - 18, 144.0 if Game.director.now and Game.director.tracking else 84.0, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
+			var r := Rect2(maxf(w * .5 - bw * .5 - 18, 356.0), 144.0 if Game.director.now and Game.director.tracking else 84.0, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
 			for i in lines.size(): Ink.text(self, Vector2(w * .5, r.position.y + 28 + i * 25), lines[i], 20, Ink.LINE, false, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in list.size():
 			var q: Array = list[list.size() - 1 - i]; var kw := maxf(Ink.width(q[0], 20) + 14, 30.0); var tw := Ink.width(q[1], 21); var x := w * .5 - (kw + 10 + tw) * .5

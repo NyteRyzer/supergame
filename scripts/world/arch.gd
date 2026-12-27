@@ -39,6 +39,7 @@ func text(t: String, p: Vector3, yaw: float, size: float, k := Color("fff3c0"), 
 	l.modulate = k; l.outline_modulate = outline
 	l.position = p; l.rotation_degrees.y = yaw
 	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	l.double_sided = false      # or the back of a sign reads as mirror writing
 	l.visibility_range_end = far if far > 0.0 else 70.0 + size * 80.0
 	host.add_child(l)
 	signs += 1
@@ -135,7 +136,7 @@ func fronts(d: Mesher, p: Vector3, w: float, dd: float, h := 4.2, faces := "nsew
 
 
 func doorway(d: Mesher, p: Vector3, w: float, k: String) -> void:
-	d.box(p + Vector3(0, 0, .3), Vector3(w + 1.6, 5.4, .8), col("efe0c2"))
+	d.box(p + Vector3(0, 0, .3), Vector3(w + 1.6, 5.4, .8), col("efe0c2")); d.solids.append([Transform3D(Basis(), p + Vector3(0, 2.7, .3)), Vector3(w + 1.6, 5.4, 1.0)])
 	d.box(p + Vector3(0, .1, .72), Vector3(w, 4.2, .12), col("8fd3e0", Mesher.GLASS))
 	for i in 5: d.box(p + Vector3((i - 2) * w / 4, .1, .8), Vector3(.18, 4.2, .12), col(DARKC))
 	d.box(p + Vector3(0, 4.3, 1.9), Vector3(w + 2.4, .4, 3.6), col(k))
@@ -247,7 +248,7 @@ func tower(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, want
 			var rings := []
 			for i in 13: rings.append([h * i / 12.0, 1.0 - i * .018, i * .105])
 			m.lathe(p, Mesher.chamfer(w * .9, dd * .9, w * .06), rings, c, 1, s, col(ROOF))
-			m.solids.append([Transform3D(Basis(), p + Vector3(0, h * .5, 0)), Vector3(w * .86, h, dd * .86)])
+			for i in range(0, 12, 3): m.hull(p, [[Mesher._scaled(Mesher.chamfer(w * .9, dd * .9, w * .06), rings[i][1], rings[i][2]), rings[i][0]], [Mesher._scaled(Mesher.chamfer(w * .9, dd * .9, w * .06), rings[i + 3][1], rings[i + 3][2]), rings[i + 3][0]]])
 			tw *= .6
 		"bullet":
 			var rings := []
@@ -255,7 +256,7 @@ func tower(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, want
 				var t := i / 10.0
 				rings.append([h * t, (.82 + .22 * sin(minf(t * 1.9, PI * .5))) * (1.0 if t < .55 else sqrt(maxf(1.0 - pow((t - .55) / .47, 2.0), .02))), 0.0])
 			m.lathe(p, Mesher.ngon(14, w * .47), rings, c, 5, s, metal)
-			m.solids.append([Transform3D(Basis(), p + Vector3(0, h * .45, 0)), Vector3(w * .78, h * .9, w * .78)])
+			m.hull(p, rings.map(func(r: Array) -> Array: return [Mesher._scaled(Mesher.ngon(14, w * .47), r[1]), r[0]]))
 			tw *= .2; cr = "mast"; top.y -= 1.0
 		"braced":
 			m.box(p, Vector3(w * .9, h, dd * .9), c, 1, s, col(ROOF), true)
@@ -424,7 +425,9 @@ func midrise(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, fa
 			m.prism(p, Mesher.chamfer(w, dd, cut), h, c, 5, s, col(ROOF), 1.0, true); m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, cut), 1.4, c.lightened(.2), -1, 0, col(ROOF), 1.03)
 			m.box(p + out * (dd * .5 - .4), Vector3(2.4, h + 9, 2.4), c.lightened(.2)); blade(d, nm.get_slice(" ", 0).left(9), p + out * (dd * .5 + .4) + Vector3(0, h * .75, 0), out, DARKC, pick(["ffe07a", "9af0e0", "ff9a5a"]), 1.7)
 		8:      # little tower block
-			nm = tower(m, d, p, w * .92, dd * .92, maxf(h * 1.25, 44))
+			# shops need a wall behind them, and towers come in every shape
+			m.box(p, Vector3(w, 7.4, dd), c, -1, 0, col("b9c49a"), true); nm = tower(m, d, p + Vector3(0, 7.4, 0), w * .92, dd * .92, maxf(h * 1.25, 44) - 7.4)
 			text(nm, p + out * (dd * .5 + .4) + Vector3(0, 6.2, 0), yaw, 1.2, Color("fff3c0"), Color("26202f"), 120.0, w * .8)
-	fronts(d, p, w, dd, 4.2, faces, kind != 3)
+	var snug := .94 if kind == 4 else 1.0
+	fronts(d, p, w * snug, dd * snug, 4.2, faces, kind != 3)
 	return nm

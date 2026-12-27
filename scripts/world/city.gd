@@ -241,7 +241,7 @@ func _towers(m: Mesher, d: Mesher, o: Vector3, h: float, _n: int) -> void:
 			var sx: float = [-1.0, 1.0][i % 2]; var sz: float = [-1.0, 1.0][i / 2]; var w := 29.5
 			var p := o + Vector3(sx * 16.2, y, sz * 16.2); var f := ("s" if sz > 0 else "n") + ("e" if sx > 0 else "w")
 			if i == 0:
-				var hh: float = h * _rng.randf_range(.85, 1.1); var nm := ar.tower(m, d, p, w, w, hh); towers.append([nm, p, hh]); ar.fronts(d, p, w, w, 4.2, f); _title(nm, p + Vector3(0, 5.6, sz * (w * .5 + .3)), 26, 0 if sz > 0 else 180)
+				var hh: float = h * _rng.randf_range(.85, 1.1); m.box(p, Vector3(w, 7, w), Mesher.col(ar.pick(Arch.STONE)), -1, 0, Mesher.col("b9c49a"), true); var nm := ar.tower(m, d, p + Vector3(0, 7, 0), w, w, hh - 7.0); towers.append([nm, p, hh]); ar.fronts(d, p, w, w, 4.2, f); _title(nm, p + Vector3(0, 5.6, sz * (w * .5 + .3)), 26, 0 if sz > 0 else 180)
 			else: ar.midrise(m, d, p, w, w, _rng.randf_range(24, 52), f)
 
 
@@ -434,7 +434,7 @@ func _bank(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var st := Mesher.col("e9e2d0")
 	m.box(p, Vector3(56, 1.4, 58), st, -1, 0, Color(0, 0, 0, 0), true)
 	m.box(p + Vector3(0, 1.4, -4), Vector3(50, 17, 46), st, 0, .1, Mesher.col("cfc6b0"), true)
-	for i in 8: m.prism(p + Vector3(-21 + i * 6, 1.4, 24), Mesher.ngon(10, 1.15), 13.6, Mesher.col("f7f1e0"), -1, 0, Color(0, 0, 0, 0), .86)
+	for i in 8: m.prism(p + Vector3(-21 + i * 6, 1.4, 24), Mesher.ngon(10, 1.15), 13.6, Mesher.col("f7f1e0"), -1, 0, Color(0, 0, 0, 0), .86, true)
 	m.box(p + Vector3(0, 15, 22), Vector3(50, 3.4, 9), st, -1, 0, Color(0, 0, 0, 0), true)
 	m.gable(p + Vector3(0, 18.4, 22), Vector3(50, 6, 9), Mesher.col("3f8f7a"), Mesher.col("f7f1e0"), false)
 	m.box(p + Vector3(0, 18.4, -8), Vector3(26, 46, 26), Mesher.col("d8cbb0"), 2, .6, Mesher.col(ROOF), true)

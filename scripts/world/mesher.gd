@@ -19,7 +19,7 @@ var c := PackedColorArray()
 var uv := PackedVector2Array()
 var uv2 := PackedVector2Array()
 var ix := PackedInt32Array()
-var solids: Array = []          # [Transform3D, Vector3 size] boxes for collision
+var solids: Array = []          # for collision: [Transform3D, Vector3 size of a box] or [Transform3D, points to wrap]
 
 
 static func material(indoors := false) -> ShaderMaterial:
@@ -116,10 +116,21 @@ func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1,
 		for i in range(1, pts.size() - 1):
 			ix.append(i0); ix.append(i0 + i + 1); ix.append(i0 + i)
 	if solid:
-		var lo := Vector2(INF, INF); var hi := -lo
-		for q in pts: lo = lo.min(q); hi = hi.max(q)
-		var sz := hi - lo
-		solids.append([Transform3D(Basis(), p + Vector3((lo.x + hi.x) * .5, h * .5, (lo.y + hi.y) * .5)), Vector3(sz.x * .92, h, sz.y * .92)])
+		hull(p, [[pts, 0.0], [_scaled(pts, top), h]])
+
+
+## A solid that fits round some outlines, each [points, height]: what you bump into is what you see.
+func hull(p: Vector3, rings: Array) -> void:
+	var a := PackedVector3Array()
+	for r: Array in rings:
+		for q: Vector2 in r[0]: a.append(Vector3(q.x, r[1], q.y))
+	solids.append([Transform3D(Basis(), p), a])
+
+
+static func _scaled(pts: PackedVector2Array, k: float, turn := 0.0) -> PackedVector2Array:
+	var o := PackedVector2Array()
+	for q in pts: o.append((q * k).rotated(turn))
+	return o
 
 
 ## Square bar between two points, for trusses, cables and braces.
@@ -250,9 +261,8 @@ func body(layer := 1) -> StaticBody3D:
 	b.collision_mask = 0
 	for s: Array in solids:
 		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = s[1]
-		cs.shape = bs
+		if s[1] is Vector3: var bs := BoxShape3D.new(); bs.size = s[1]; cs.shape = bs
+		else: var hs := ConvexPolygonShape3D.new(); hs.points = s[1]; cs.shape = hs
 		cs.transform = s[0]
 		b.add_child(cs)
 	return b
