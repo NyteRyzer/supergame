@@ -67,10 +67,10 @@ func _drop_all() -> void:
 func _input(e: InputEvent) -> void:
 	if not visible: return
 	if e is InputEventScreenTouch:
-		if e.pressed: _down(e.index, e.position)
+		if e.pressed: _down(e.index, e.position - global_position)
 		else: _up(e.index)
 	elif e is InputEventScreenDrag:
-		if e.index == stick: stick_to = e.position; _steer()
+		if e.index == stick: stick_to = e.position - global_position; _steer()
 		elif e.index == look: var s := float(Game.opts.get("t_sens", 1.0)); Game.hero.eye.look(e.relative.x * 1.7 * s, e.relative.y * 1.7 * s)
 
 
@@ -130,14 +130,18 @@ class Editor extends Screen:
 	func build() -> void:
 		dim = .75; var r := Ink.row(14); r.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); r.position = Vector2(-250, 30); add_child(r); r.add_child(Ink.button("Done", close, 20, Ink.SUN, true)); r.add_child(Ink.button("Put them all back", func() -> void: Game.opts["t_pos"] = {}; Game.save_opts(), 18)); r.add_child(Ink.label("Drag buttons where you want them", 20, false, Ink.PAPER))
 
+	# Drawn over the same part of the screen the buttons use, which on some phones is not all of it.
+	func _pad() -> Rect2: return (Game.hud.touch as TouchPad).get_global_rect()
+
 	func _gui_input(e: InputEvent) -> void:
+		var o := _pad()
 		if e is InputEventMouseButton or e is InputEventScreenTouch:
-			if e.pressed: for id: String in BTNS: if e.position.distance_to(TouchPad.place(id, size)) < TouchPad.radius(id) * 1.2: grabbed = id
+			if e.pressed: for id: String in BTNS: if (e.position - o.position).distance_to(TouchPad.place(id, o.size)) < TouchPad.radius(id) * 1.2: grabbed = id
 			if not e.pressed: grabbed = ""; Game.save_opts()
 		elif (e is InputEventMouseMotion or e is InputEventScreenDrag) and grabbed != "":
 			if not Game.opts.has("t_pos"): Game.opts["t_pos"] = {}
-			var x: float = e.position.x / size.x; if Game.opts.get("t_left", false): x = 1.0 - x
-			Game.opts["t_pos"][grabbed] = [clampf(x, .03, .97), clampf(e.position.y / size.y, .05, .95)]
+			var x: float = (e.position.x - o.position.x) / o.size.x; if Game.opts.get("t_left", false): x = 1.0 - x
+			Game.opts["t_pos"][grabbed] = [clampf(x, .03, .97), clampf((e.position.y - o.position.y) / o.size.y, .05, .95)]
 
 	func _draw() -> void:
-		super(); for id: String in BTNS: TouchPad.paint(self, id, TouchPad.place(id, size), TouchPad.radius(id), 1.0, id == grabbed)
+		super(); var o := _pad(); for id: String in BTNS: TouchPad.paint(self, id, o.position + TouchPad.place(id, o.size), TouchPad.radius(id), 1.0, id == grabbed)

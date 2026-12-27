@@ -6,6 +6,7 @@ var modal := false            # a screen is open and owns the controls
 var board: Board
 var mini: MiniMap
 var root: Control
+var safe: Control            # the part of the screen clear of camera holes and rounded corners
 var screens: Array[Control] = []
 var toasts: Array = []        # [text, tone, age]
 var pays: Array = []          # [amount, why, age]
@@ -29,12 +30,33 @@ var hidden := false
 func _ready() -> void:
 	layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = Ink.theme(); add_child(root)
-	board = Board.new(); board.hud = self; board.set_anchors_preset(Control.PRESET_FULL_RECT); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(board)
-	mini = MiniMap.new(); mini.hud = self; mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(mini)
+	board = Board.new(); board.hud = self; board.set_anchors_preset(Control.PRESET_FULL_RECT); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; safe = Control.new(); safe.set_anchors_preset(Control.PRESET_FULL_RECT); safe.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(safe); safe.add_child(board)
+	mini = MiniMap.new(); mini.hud = self; mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; safe.add_child(mini)
 	fade = ColorRect.new(); fade.color = Ink.LINE; fade.color.a = 0; fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(fade)
 	Game.hud = self
-	touch = TouchPad.new(); root.add_child(touch); root.move_child(touch, 1)
+	touch = TouchPad.new(); safe.add_child(touch); safe.move_child(touch, 1)
+	get_viewport().size_changed.connect(fit); fit()
 	if Game.director: wire()
+
+
+## Keeps captions and buttons off a phone's camera hole. area is the clear part of the screen, in pixels.
+func fit(area := Rect2()) -> void:
+	var win := Vector2(get_window().size)
+	if area.size == Vector2.ZERO:
+		if not OS.has_feature("mobile"): return
+		area = Rect2(DisplayServer.get_display_safe_area())
+	if win.x < 1.0 or area.size.x < win.x * .5 or area.size.y < win.y * .5: return
+	var k := get_viewport().get_visible_rect().size / win
+	safe.offset_left = maxf(area.position.x, 0) * k.x; safe.offset_top = maxf(area.position.y, 0) * k.y
+	safe.offset_right = -maxf(win.x - area.end.x, 0) * k.x; safe.offset_bottom = -maxf(win.y - area.end.y, 0) * k.y
+
+
+## Slides the page up while a phone's keyboard would cover the box being typed in.
+func _keyboard() -> void:
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD): return
+	var up := DisplayServer.virtual_keyboard_get_height() * get_viewport().get_visible_rect().size.y / maxf(DisplayServer.window_get_size().y, 1.0); var f := get_viewport().gui_get_focus_owner(); var y := 0.0
+	if up > 1.0 and f is LineEdit: y = minf(root.size.y - up - 16.0 - (f.get_global_rect().end.y - root.position.y), 0.0)
+	root.position.y = y
 
 
 ## Listens to the game once the world exists.
@@ -89,6 +111,7 @@ func hit() -> void: combo += 1; combo_t = 2.6
 
 # ------------------------------------------------------------------ frame
 func _process(dt: float) -> void:
+	_keyboard()
 	for a: Array in toasts: a[2] += dt
 	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < 5.5)
 	for a: Array in pays: a[2] += dt
@@ -241,7 +264,7 @@ class Board extends Control:
 		if hud.goal.has("pos") and not h.indoors: list.append([hud.goal.pos, "*", Ink.SUN])
 		for q: Array in list:
 			var p: Vector3 = q[0]; var d := h.global_position.distance_to(p); var v := cam.global_transform.affine_inverse() * p
-			var s := cam.unproject_position(p); var c := size * .5; var off := v.z > -.5 or not Rect2(Vector2(60, 60), size - Vector2(120, 170)).has_point(s)
+			var s := cam.unproject_position(p) - global_position; var c := size * .5; var off := v.z > -.5 or not Rect2(Vector2(60, 60), size - Vector2(120, 170)).has_point(s)
 			if off:
 				var dir := Vector2(v.x, -v.y).normalized(); if v.z > 0 and dir.length() < .1: dir = Vector2.DOWN
 				var lim := size * .5 - Vector2(80, 110); var k := minf(lim.x / maxf(absf(dir.x), .001), lim.y / maxf(absf(dir.y), .001)); s = c + dir * k
@@ -261,7 +284,7 @@ class Board extends Control:
 		for q: Array in list:
 			var d := cam.global_position.distance_to(q[0])
 			if d > reach or cam.is_position_behind(q[0]): continue
-			var s := cam.unproject_position(q[0]); var r: float = clampf(620.0 * q[1] / d, 3.0, 120.0)
+			var s := cam.unproject_position(q[0]) - global_position; var r: float = clampf(620.0 * q[1] / d, 3.0, 120.0)
 			draw_circle(s - Vector2(0, r * 1.45), r * .52, q[2]); draw_rect(Rect2(s - Vector2(r * .62, r * .85), Vector2(r * 1.24, r * 1.5)), q[2]); draw_rect(Rect2(s + Vector2(-r * .5, r * .65), Vector2(r * .4, r * 1.2)), q[2]); draw_rect(Rect2(s + Vector2(r * .1, r * .65), Vector2(r * .4, r * 1.2)), q[2])
 
 	func _radio(w: float, hh: float) -> void:

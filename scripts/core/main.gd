@@ -64,13 +64,21 @@ func assemble(progress: Callable) -> void:
 func _process(dt: float) -> void:
 	if world and hero and not hero.indoors: world.set_hour(Game.s.hour if Game.playing else 17.6)
 	if not Game.playing or Game.hud == null: return
-	Coach.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
+	_pace(dt); Coach.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
 	if _save_t < 0.0: _save_t = 60.0; Game.save()
 	if Game.s.way.has("x") and not hero.indoors and Vector2(Game.s.way.x - hero.global_position.x, Game.s.way.z - hero.global_position.z).length() < 14.0: Game.s.way = {}; Sfx.play("card")
 	if Game.hud.modal: return
 	if Input.is_action_just_pressed("phone"): Game.hud.open(Phone.new())
 	elif Input.is_action_just_pressed("map"): Game.hud.open(BigMap.new())
 	elif Input.is_action_just_pressed("menu"): Game.hud.open(Options.Pause.new())
+
+
+## Turns the graphics down a step when the machine cannot keep up, unless you chose a setting yourself.
+var _slow := 0.0
+func _pace(dt: float) -> void:
+	if Game.quiet or not Game.opts.get("auto_q", true) or int(Game.opts.quality) == 0 or Game.hud.modal or dt > .5: return
+	_slow = clampf(_slow + (dt if dt > 1.0 / 28.0 else -dt * 1.5), 0.0, 8.0)
+	if _slow >= 8.0: _slow = -6.0; Game.opts.quality = int(Game.opts.quality) - 1; Options.apply(); Game.save_opts(); Game.say("Graphics turned down to keep things smooth.")
 
 
 func _notification(what: int) -> void:

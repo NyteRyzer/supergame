@@ -3,6 +3,7 @@ extends Node
 
 var main: Main
 var bad := 0
+var _off := Vector2.ZERO        # buttons start here on a phone with a camera hole
 
 
 func _ready() -> void:
@@ -12,7 +13,8 @@ func _ready() -> void:
 	Game.playing = true; Game.director.enabled = false; Game.paused_clock = true; Game.s.tut = 4
 	var hud := Hud.new(); main.add_child(hud); main.move_child(hud, 0); main.remove_meta("bare"); await _secs(.5)
 	var h := main.hero; h.global_position = Vector3(88, .3, 44); Game.touch = true; await _secs(.4)
-	var tp: TouchPad = hud.touch; var sz := tp.size; print("CONTROLS screen ", sz)
+	hud.fit(Rect2(Vector2(110, 0), Vector2(get_window().size) - Vector2(150, 0)) if args.size() > 2 else Rect2()); await _secs(.1)
+	var tp: TouchPad = hud.touch; var sz := tp.size; _off = tp.global_position; print("CONTROLS screen ", sz, " from ", _off)
 	# ---------------- fingers
 	check("buttons show on a phone", tp.visible)
 	for q: Vector2 in [Vector2(1280, 720), Vector2(1600, 720), Vector2(1280, 800)]:
@@ -63,9 +65,9 @@ func _ready() -> void:
 
 func check(what: String, ok: bool) -> void: print("CONTROLS %s %s" % ["ok  " if ok else "FAIL", what]); if not ok: bad += 1
 func _secs(s: float) -> void: await get_tree().create_timer(s).timeout
-func finger(i: int, p: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = get_viewport().get_final_transform() * p; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
-func drag(i: int, p: Vector2, r: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = get_viewport().get_final_transform() * p; e.relative = get_viewport().get_final_transform().basis_xform(r); Input.parse_input_event(e); Input.flush_buffered_events()
-func tap(p: Vector2) -> void: finger(0, p, true); await _secs(.06); finger(0, p, false); await _secs(.06)
+func finger(i: int, p: Vector2, on: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = get_viewport().get_final_transform() * (p + _off); e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+func drag(i: int, p: Vector2, r: Vector2) -> void: var e := InputEventScreenDrag.new(); e.index = i; e.position = get_viewport().get_final_transform() * (p + _off); e.relative = get_viewport().get_final_transform().basis_xform(r); Input.parse_input_event(e); Input.flush_buffered_events()
+func tap(p: Vector2) -> void: p -= _off; finger(0, p, true); await _secs(.06); finger(0, p, false); await _secs(.06)
 func push(id: String, secs := .07) -> void: var p := TouchPad.place(id, (Game.hud.touch as TouchPad).size); await get_tree().process_frame; finger(3, p, true); await _secs(secs); finger(3, p, false); await _secs(.02)
 func btn(b: int) -> void: await get_tree().process_frame; var e := InputEventJoypadButton.new(); e.button_index = b; e.pressed = true; Input.parse_input_event(e); await _secs(.07); e = e.duplicate(); e.pressed = false; Input.parse_input_event(e); await _secs(.03)
 func pad_axis(a: int, v: float) -> void: var e := InputEventJoypadMotion.new(); e.axis = a; e.axis_value = v; Input.parse_input_event(e)

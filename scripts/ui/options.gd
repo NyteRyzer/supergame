@@ -5,7 +5,7 @@ static func fill(c: VBoxContainer) -> void:
 	slide(c, "Music", "music", 0, 1); slide(c, "Sound", "sfx", 0, 1); slide(c, "Look speed", "sens", .3, 2.5)
 	flip(c, "Invert look up and down", "invert"); flip(c, "Camera shake", "shake"); flip(c, "Controller and phone rumble", "rumble")
 	var r := Ink.row(10); c.add_child(r); r.add_child(Ink.label("Graphics", 18)); var b := Ink.button(["Low", "Medium", "High"][Game.opts.quality], func() -> void: pass, 17); r.add_child(b)
-	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; b.text = ["Low", "Medium", "High"][Game.opts.quality]; apply(); Game.save_opts())
+	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; Game.opts.auto_q = false; b.text = ["Low", "Medium", "High"][Game.opts.quality]; apply(); Game.save_opts())
 	c.add_child(Ink.label("TOUCH CONTROLS", 22, true, Ink.TEAL)); slide(c, "Button size", "t_size", .7, 1.6); slide(c, "Button visibility", "t_alpha", .15, 1); slide(c, "Touch look speed", "t_sens", .3, 2.5); flip(c, "Left-handed layout", "t_left")
 	var t := Ink.row(10); c.add_child(t); t.add_child(Ink.label("Show touch buttons", 18)); var tb := Ink.button(["Automatic", "Always", "Never"][int(Game.opts.get("t_show", 0))], func() -> void: pass, 17); t.add_child(tb)
 	tb.pressed.connect(func() -> void: Game.opts["t_show"] = (int(Game.opts.get("t_show", 0)) + 1) % 3; tb.text = ["Automatic", "Always", "Never"][Game.opts.t_show]; Game.save_opts())
@@ -13,6 +13,7 @@ static func fill(c: VBoxContainer) -> void:
 	c.add_child(Ink.label("CONTROLS", 22, true, Ink.TEAL))
 	for q: Array in [["move", "Move"], ["look", "Look"], ["jump", "Jump, twice to fly, climb"], ["sink", "Descend"], ["fast", "Run, fly fast"], ["dodge", "Dodge, supersonic boost"], ["light", "Punch, throw, swing"], ["heavy", "Heavy hit"], ["block", "Guard, catch vehicles"], ["grab", "Lift, carry, put down"], ["use", "Use, talk, enter"], ["cast", "Use the chosen power"], ["sight", "Blueprint sight"], ["suit", "Change into the suit"], ["mask", "Mask on or off"], ["fly", "Take off or drop"], ["phone", "Phone"]]:
 		var row := Ink.row(8); c.add_child(row); var a := Ink.label(Game.key(q[0]), 17, true, Ink.RED); a.custom_minimum_size.x = 130; row.add_child(a); row.add_child(Ink.label(q[1], 17))
+	c.add_child(Ink.label("CREDITS", 22, true, Ink.TEAL)); var cr := Ink.label("Made with Godot. Base models by Quaternius (CC0), rebuilt for this game. Lettering: Bangers and Comic Neue, SIL Open Font License.", 16); cr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; c.add_child(cr)
 
 
 static func slide(c: VBoxContainer, t: String, k: String, lo: float, hi: float) -> void:

@@ -35,6 +35,7 @@ func _ready() -> void:
 					if it[i].kind == w[1] and d < bd: bd = d; best = i
 				h.global_position = it[best].xf.origin + Vector3(float(w[2]), .1, float(w[3])); main.eye.snap()
 			"real": pass
+			"notch": Game.hud.fit(Rect2(Vector2(80, 0), Vector2(get_window().size) - Vector2(110, 14)))
 			"open":
 				match w[1]:
 					"map": Game.hud.open(BigMap.new())

@@ -1,0 +1,10 @@
+HIGHRISE: DOUBLE LIFE
+
+Engine       Godot Engine, MIT licence, https://godotengine.org/license
+Base models  City, science-fiction, character and animation libraries by Quaternius, CC0 1.0 (public domain),
+             rebuilt, recoloured and combined with models made for this game
+Lettering    Bangers, copyright the Bangers project authors, SIL Open Font License 1.1
+             Comic Neue, copyright the Comic Neue project authors, SIL Open Font License 1.1
+Music, sound effects, faces, suits, signs and the city itself were made for this game.
+
+The full font licences are in assets/fonts in the source, and at https://openfontlicense.org

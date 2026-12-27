@@ -1,0 +1,140 @@
+extends Node
+## Headless checks: godot --headless --path . res://tests/test_runner.tscn
+## Exits with the number of failures, so a build stops on the first broken rule.
+
+var ran := 0
+var bad := 0
+
+
+func _ready() -> void:
+	Game.quiet = true; var t0 := Time.get_ticks_msec()
+	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
+	print("- the city"); await _city()
+	print("- fines in the street"); await _street()
+	print("%d checks, %d failed, %.1f s" % [ran, bad, (Time.get_ticks_msec() - t0) / 1000.0]); get_tree().quit(mini(bad, 100))
+
+
+func ok(what: String, yes: bool) -> void:
+	ran += 1
+	if not yes: bad += 1; print("  FAIL ", what)
+
+
+func eq(what: String, a: Variant, b: Variant) -> void: ok("%s: %s should be %s" % [what, a, b], a == b)
+
+
+# ------------------------------------------------------------------ rules
+func _mask_rule() -> void:
+	eq("seen without a mask", Rules.fine_due(false, 1, 99), 20)
+	eq("seen with a mask", Rules.fine_due(true, 5, 99), 0)
+	eq("nobody saw", Rules.fine_due(false, 0, 99), 0)
+	eq("straight after another fine", Rules.fine_due(false, 3, 1.0), 0)
+	eq("the next time", Rules.fine_due(false, 3, 6.0), 20)
+	ok("sees ahead", Rules.in_view(Vector3.ZERO, Vector3(0, 0, -1), Vector3(0, 0, -30)))
+	ok("not behind", not Rules.in_view(Vector3.ZERO, Vector3(0, 0, -1), Vector3(0, 0, 30)))
+	ok("hears close by", Rules.in_view(Vector3.ZERO, Vector3(0, 0, -1), Vector3(0, 0, 5)))
+	ok("not across town", not Rules.in_view(Vector3.ZERO, Vector3(0, 0, -1), Vector3(0, 0, -60)))
+	ok("notices a flyer", Rules.in_view(Vector3.ZERO, Vector3(0, 0, -1), Vector3(0, 25, -20)))
+
+
+func _money() -> void:
+	eq("Ma and Pa charge nothing", Rules.rent("farmhouse"), 0)
+	var last := -1
+	for h in ["farmhouse", "studio", "loft", "penthouse"]: ok("%s costs more than the one before" % h, Rules.rent(h) > last); last = Rules.rent(h)
+	ok("full-time heroes earn more a call", Rules.bounty("robbery", .8, "hero") > Rules.bounty("robbery", .8, "star"))
+	ok("doing it well pays", Rules.bounty("fire", 1.0, "hero") > Rules.bounty("fire", .2, "hero"))
+	eq("late copy pays half", Rules.shift_pay(1, 1, 18), roundi(Rules.shift_pay(1, 1, 12) * .5))
+	ok("no work, no pay", Rules.shift_pay(0, 0, 12) == 0 and Rules.stipend([]) == 0)
+	ok("good marks pay", Rules.stipend([1.0, 1.0]) > Rules.stipend([.5, .5]))
+	eq("a clean suit is free to repair", Rules.repair_cost(0, "keystone", "studio"), 0)
+	ok("the loft mends cheaper", Rules.repair_cost(.8, "monument", "loft") < Rules.repair_cost(.8, "monument", "studio"))
+	ok("students pay less for powers", Rules.power_price("heat", 0, "college") < Rules.power_price("heat", 0, "hero"))
+	eq("nothing left to buy", Rules.power_price("heat", 99), -1)
+
+
+func _progress() -> void:
+	eq("day one", Rules.level_of(0)[0], 1); eq("one level up", Rules.level_of(Rules.xp_for(1))[0], 2); eq("levels stop", Rules.level_of(99999999)[0], int(Rules.bal().levels.max))
+	for i in range(1, 19): ok("level %d asks more" % i, Rules.xp_for(i + 1) > Rules.xp_for(i))
+	eq("clock", Rules.clock_text(0.0) + Rules.clock_text(13.5), "12:00 AM1:30 PM"); eq("weekday", Rules.weekday(8), "Monday")
+	for id: String in Rules.bal().powers:
+		var p: Dictionary = Rules.bal().powers[id]
+		for k: String in p:
+			if p[k] is Array and k != "cost": eq("%s has a %s for every tier" % [id, k], p[k].size(), p.cost.size() + 1)
+
+
+func _calls() -> void:
+	for i in 40: ok("a first call is one you can handle", not Rules.pick_incident(i / 40.0, [], 0) in ["machine", "robbery", "airliner"])
+	var seen := {}
+	for i in 400: seen[Rules.pick_incident(i / 400.0, [], 20)] = 1
+	eq("every ordinary emergency turns up", seen.size(), 8); ok("raids only come from the story", not seen.has("raid1"))
+	ok("no repeats", Rules.pick_incident(0.01, ["mugging"], 9) != "mugging")
+	for g: Array in [[.96, "A+"], [.9, "A"], [.6, "C"], [.1, "D"]]: eq("grade", Rules.letter(g[0]), g[1])
+
+
+func _data() -> void:
+	var s := Rules.suits(); eq("three suits to start with", s.starter.size(), 3)
+	for id: String in s.starter: eq("%s is free" % id, int(s.suits[id].price), 0)
+	eq("every suit is listed once", s.order.size(), s.suits.size()); var buy := 0
+	for id: String in s.order:
+		ok("%s exists" % id, s.suits.has(id))
+		if not id in s.starter and not s.suits[id].get("reward", false): buy += 1; ok("%s has a price" % id, s.suits[id].price > 0)
+	ok("plenty to buy", buy >= 6)
+	for q in ["m_title", "m_day", "m_night", "m_home", "m_action", "l_wind", "l_city", "l_country", "l_engine"]: ok("sound: %s" % q, ResourceLoader.exists("res://assets/audio/%s.ogg" % q))
+
+
+func _saves() -> void:
+	var keep := Game.s; Game.s = Game.fresh(); Game.s.merge({"name": "Test", "money": 1234, "day": 9, "hour": 17.25, "path": "college", "home": "loft", "suit": "neon_noodle", "marks": [.5, 1.0], "saves": 14}, true); Game.s.powers.heat = 2; Game.s.owned.append("neon_noodle"); Game.s.look.hairc = 3
+	var was: Dictionary = Game.s.duplicate(true); Game.apply(JSON.parse_string(JSON.stringify(Game.s)))
+	for k: String in was: ok("%s survives a save (%s, %s)" % [k, was[k], Game.s.get(k)], JSON.stringify(was[k]) == JSON.stringify(Game.s[k]) and typeof(was[k]) == typeof(Game.s[k]))
+	Game.apply({"suit": "nonsense", "home": "moon", "path": 7, "money": 5.0, "powers": {"heat": 99}}); eq("a damaged save still loads", [Game.s.suit, Game.s.home, Game.s.path, Game.s.money], ["keystone", "studio", "star", 5]); ok("powers stay in range", Rules.power_price("heat", Game.s.powers.heat) == -1)
+	Game.s = keep
+
+
+func _controls() -> void:
+	for a: String in Game.KEYS:
+		var kinds := {}
+		for e in InputMap.action_get_events(a): kinds["pad" if e is InputEventJoypadButton or e is InputEventJoypadMotion else "keys"] = 1
+		if not a in ["map", "track", "wave", "slam", "heat", "frost"]: ok("%s works from a controller" % a, kinds.has("pad"))
+		ok("%s works from keys or mouse" % a, kinds.has("keys"))
+		for t: Dictionary in [Game.KEY_TEXT, Game.PAD_TEXT, Game.TOUCH_TEXT]: ok("%s has a name in every scheme" % a, t.has(a) or a in ["fwd", "back", "left", "right", "next_power", "prev_power"])
+	for q: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]: ok("%s on a controller" % q[0], InputMap.action_get_events(q[0]).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == q[1]))
+	var used := {}
+	for id: String in TouchPad.BTNS: used[TouchPad.BTNS[id][0]] = 1
+	for a in ["light", "heavy", "jump", "sink", "dodge", "cast", "next_power", "grab", "block", "fast", "use", "sight", "suit", "mask", "phone", "menu"]: ok("%s has a touch button" % a, used.has(a))
+
+
+## A person who answers six or seven calls a day. How many days until there is nothing left to buy?
+func _economy() -> void:
+	var avg := 0.0; var w := 0.0
+	for k: String in Rules.bal().incidents: var i: Dictionary = Rules.bal().incidents[k]; avg += i.weight * i.bounty; w += i.weight
+	avg /= w; var days := {}; var first := {}
+	for path in ["star", "college", "hero"]:
+		var all := 0; for id: String in Rules.bal().powers: for t in range(int(Rules.bal().powers[id].start), Rules.bal().powers[id].cost.size()): all += Rules.power_price(id, t, path)
+		for id: String in Rules.suits().order: all += int(Rules.suits().suits[id].price)
+		var calls := 7 if path == "hero" else 6; var day: float = calls * avg * Rules.bal().paths[path].bounty * (.6 + .6 * .75) - Rules.rent("studio") - 55.0
+		if path == "star": day += Rules.shift_pay(.75, .8, 12)
+		if path == "college": day += Rules.stipend([.8])
+		days[path] = all / day; first[path] = Rules.power_price("heat", 0, path) / day; print("  %s: $%d a day, $%d to buy everything, %.1f days (%.1f hours)" % [path, day, all, days[path], days[path] * 800.0 / 3600.0])
+		ok("%s: something new on the first day" % path, first[path] < 1.0); ok("%s: a grind, but not a long one" % path, days[path] > 8 and days[path] < 28)
+		ok("%s: can afford the penthouse and still save" % path, day + Rules.rent("studio") - Rules.rent("penthouse") > 100)
+	ok("no path is a mistake", days.values().max() / days.values().min() < 1.6)
+
+
+# ------------------------------------------------------------------ the world
+var main: Main
+func _city() -> void:
+	main = Main.new(); main.set_meta("bare", true); add_child(main); await main.assemble(func(_p: float) -> void: pass)
+	var ar: Arch = main.world.city.ar; var seen := {}
+	for l: Label3D in main.world.city.find_children("*", "Label3D", true, false): seen[l.text] = seen.get(l.text, 0) + 1
+	print("  %d towers, no two alike; %d signs, %d different texts" % [ar.made.size(), ar.signs, seen.size()])
+	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", seen.size() > 400)
+	ok("Tamarack is a long way off", Plan.TOWN.distance_to(Vector3.ZERO) > 5000)
+
+
+func _street() -> void:
+	Game.playing = true; Game.director.enabled = false; Game.paused_clock = true; Game.s.tut = 9; var h := main.hero; h.global_position = Vector3(88, .3, 44); h.set_mode_walk(); h.suited = true; h.masked = false
+	for i in 30: await get_tree().physics_frame
+	var c := Game.crowd; for p: Person in c.people.duplicate(): p.global_position = Vector3(900, 0, 900)
+	var m: int = Game.s.money; h._seen_t = 99.0; h._use_t = 99.0; h.power("wave"); eq("nobody around, no fine", Game.s.money, m)
+	var who: Person = c.people[0]; who.visible = true; who.state = "walk"; who.global_position = h.global_position + Vector3(4, 0, 0); h._seen_t = 99.0; h._use_t = 99.0; h.power("wave"); eq("a pedestrian saw it", Game.s.money, m - 20)
+	h.masked = true; h._seen_t = 99.0; h._use_t = 99.0; h.power("wave"); eq("mask on, no fine", Game.s.money, m - 20)
+	h.masked = false; h.indoors = true; h._seen_t = 99.0; h._use_t = 99.0; h.power("wave"); eq("indoors, no fine", Game.s.money, m - 20); h.indoors = false
