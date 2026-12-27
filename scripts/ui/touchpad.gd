@@ -50,7 +50,7 @@ func shown(id: String) -> bool:
 
 
 func _process(_dt: float) -> void:
-	var on := wanted() and Game.playing and not Game.hud.modal and not Game.hud.hidden
+	var on := wanted() and Game.playing and not Game.hud.modal and not Game.hud.hidden and Game.hud.slash.is_empty()
 	if on != visible: visible = on; _drop_all()
 	if on: queue_redraw()
 

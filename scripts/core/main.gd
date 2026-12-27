@@ -67,7 +67,7 @@ func assemble(progress: Callable) -> void:
 
 
 func _process(dt: float) -> void:
-	if world and hero and not hero.indoors: world.set_hour(Game.s.hour if Game.playing else 17.6)
+	if world and hero and not hero.indoors: world.set_hour(world.film_hour if world.film_hour >= 0.0 else Game.s.hour if Game.playing else 17.6)
 	if not Game.playing or Game.hud == null: return
 	_pace(dt); Coach.step(dt); Daily.step(dt); Medals.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
 	if _save_t < 0.0: _save_t = 60.0; Game.save()

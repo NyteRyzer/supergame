@@ -15,6 +15,7 @@ var cover := {}               # result card
 var prizes: Array = []        # medals and challenges waiting to be shown: [title, words, medal, age]
 var banner := ""              # district or chapter caption
 var banner_t := 9.0
+var slash: Array = []         # a name slammed across the screen: [name, words, seconds up]
 var prompt := ""              # what the use button does here
 var goal := {}                # objective {text, pos}
 var hint := ""
@@ -118,6 +119,7 @@ func _process(dt: float) -> void:
 	for a: Array in pays: a[2] += dt
 	pays = pays.filter(func(a: Array) -> bool: return a[2] < 3.6)
 	cool -= dt; banner_t += dt; hint_t -= dt
+	if not slash.is_empty(): slash[2] += dt; if slash[2] > 2.3: slash = []
 	if not prizes.is_empty() and (prizes[0][3] > 0.0 or (hint_t <= 0.0 and banner_t > 3.4 and cover.is_empty())): prizes[0][3] += dt; if prizes[0][3] > 4.2: prizes.pop_front()
 	if not radio.is_empty():
 		radio.t += dt
@@ -132,7 +134,7 @@ func _process(dt: float) -> void:
 		if a != _area and h.global_position.y < 260.0: _area = a; if banner_t > 4.0: banner = a; banner_t = 0.0
 	if Input.is_action_just_pressed("track") and Game.director.now: Game.director.tracking = not Game.director.tracking; Sfx.play("tick")
 	var show := Game.playing and screens.is_empty() and not hidden
-	board.visible = show; mini.visible = show and not h.indoors
+	board.visible = show; mini.visible = show and not h.indoors and slash.is_empty()
 	board.queue_redraw(); mini.queue_redraw()
 
 
@@ -192,6 +194,7 @@ class Board extends Control:
 	func _draw() -> void:
 		var h := Game.hero; if h == null or Game.world == null: return
 		var w := size.x; var hh := size.y; var S := Game.s
+		if not hud.slash.is_empty(): Film.Page.card(self, hud.slash[0], hud.slash[1], hud.slash[2], Rect2(0, 0, w, hh - 30)); return      # nothing else while a name is up
 		_marks(h)
 		# time and place, like a narration caption
 		var line := "%s, %s" % [Rules.weekday(S.day), Rules.clock_text(S.hour)]

@@ -36,7 +36,7 @@ func screen(dt: float) -> void:
 		elif _setup == 2: press(Rules.bal().paths[path].name)
 		elif _setup == 3: press(Rules.bal().homes[home].name)
 		else: press("Begin issue one")
-	elif s is ComicPage: event("jump")
+	elif s is Film: event("jump")
 	elif s is Games.Photo:
 		_wait = .01
 		if s.ring() < .14: event("light"); _wait = .5

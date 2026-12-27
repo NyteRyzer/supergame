@@ -56,6 +56,8 @@ func tune(id: String) -> void: station = id; _want = ""
 
 
 ## title, or anything else to let the station decide.
+## Plays one tune whatever the station, until told "".
+func score(id: String) -> void: _want = id
 func music(id: String) -> void: _want = "m_title" if id == "title" else ""
 
 

@@ -55,11 +55,11 @@ func _ready() -> void:
 
 ## Jumps straight to the weather of the hour, for waking up, loading a game or arriving somewhere.
 func settle() -> void:
-	var k: Dictionary = KINDS[now() if Game.playing else "clear"]; cloud = k.cloud; fog = k.fog; rain = k.rain; snow = k.snow; wet = 1.0 if rain > 0.0 else 0.0; lying = .8 if snow > 0.0 else 0.0
+	var k: Dictionary = KINDS[now() if Game.playing or force != "" else "clear"]; cloud = k.cloud; fog = k.fog; rain = k.rain; snow = k.snow; wet = 1.0 if rain > 0.0 else 0.0; lying = .8 if snow > 0.0 else 0.0
 
 
 func _process(dt: float) -> void:
-	var id := now() if Game.playing else "clear"; var k: Dictionary = KINDS[id]; var s := dt * .10
+	var id := now() if Game.playing or force != "" else "clear"; var k: Dictionary = KINDS[id]; var s := dt * .10
 	if absf(cloud - k.cloud) + absf(fog - k.fog) + absf(rain - k.rain) > .001 or snow != k.snow:
 		cloud = move_toward(cloud, k.cloud, s * 1.6); fog = move_toward(fog, k.fog, s); rain = move_toward(rain, k.rain if cloud > .5 else 0.0, s); snow = move_toward(snow, k.snow if cloud > .5 else 0.0, s)
 	wet = move_toward(wet, 1.0 if rain > .1 else 0.0, dt * (.07 if rain > .1 else .012)); lying = move_toward(lying, .85 if snow > .1 else 0.0, dt * (.03 if snow > .1 else .006 + .03 * rain))

@@ -15,7 +15,7 @@ var _hit := 0.0
 var _impact := 0.0
 var _print := 0.0
 var blue := 0.0              # Blueprint view, 0..1
-var cine: Array = []         # fixed shot [position, look at] used by cut scenes
+var cine: Array = []         # fixed shot [position, look at, lens, tilt, speed lines] used by scenes
 var _last: Array = []        # the finishing shot: [who, real seconds so far, which side]
 var _p := Vector3.ZERO
 var _head := Vector3.INF     # where the hero's head was drawn last frame
@@ -109,6 +109,7 @@ func _process(dt: float) -> void:
 	var bo := target.boost_k
 	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0) + (Game.director.now.view() if target.local and Game.director and Game.director.holding() else 0.0)
 	if target.indoors: want = 4.4
+	if target.mode == Hero.KO: pitch = lerpf(pitch, -1.2, 1.0 - exp(-3.0 * dt)); yaw += dt * .35; want = 3.4      # the picture rises off you and turns
 	var head := target.drawn() + Vector3(0, 1.62 if not target.indoors else 1.35, 0)
 	# trails the head by the same distance however long the last frame took, or uneven frames would shake the picture at speed
 	_soft = lerpf(_soft, 26.0 if target.indoors else maxf(11.0, sp * 1.15), 1.0 - exp(-4.0 * dt))      # some give at a run, none to speak of when flying flat out
@@ -118,7 +119,7 @@ func _process(dt: float) -> void:
 	var bs := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var side := bs.x * (.62 if target.mode == Hero.WALK and not target.indoors else 0.0)
 	if not cine.is_empty():
-		global_position = cine[0]; look_at(cine[1])
+		global_position = cine[0]; look_at(cine[1]); if cine.size() > 3: rotate_object_local(Vector3.BACK, cine[3])
 	else:
 		var from := _p + side; var sh := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(_p, from + bs.x * .35, 1)) if side.length() > .1 and not target.indoors else {}
 		if not sh.is_empty(): from = _p + side.normalized() * maxf(_p.distance_to(sh.position) - .4, 0.0)
@@ -139,9 +140,10 @@ func _process(dt: float) -> void:
 		var t := Time.get_ticks_msec() * .001; var a := _shake * _shake
 		rotate_object_local(Vector3.RIGHT, sin(t * 71.0) * .035 * a); rotate_object_local(Vector3.BACK, sin(t * 57.0 + 1) * .05 * a); global_position += bs.x * sin(t * 83.0) * .16 * a
 	_wide = lerpf(_wide, 66.0 + clampf(sp * .16, 0, 15.0) + bo * 12.0 if cine.is_empty() else 50.0, 1.0 - exp(-6.0 * dt))
+	if cine.size() > 2: _wide = cine[2]
 	fov = _wide - _kick * _kick * (7.0 if Game.opts.shake else 0.0)
 	_kick = maxf(_kick - dt * 5.0, 0.0); _hit = maxf(_hit - dt * 4.5, 0.0)
 	_impact = maxf(_impact - dt * 13.0, 0.0); _print = maxf(_print - dt * 22.0, 0.0)
 	if ink:
 		ink.set_shader_parameter("impact", 1.0 if _impact > .25 else 0.0); ink.set_shader_parameter("misprint", _print); ink.set_shader_parameter("hit", _hit)
-		ink.set_shader_parameter("speed", clampf((sp - 58.0) / 150.0, 0, .55) + bo * .45); ink.set_shader_parameter("blue", blue)
+		ink.set_shader_parameter("speed", clampf((sp - 58.0) / 150.0, 0, .55) + bo * .45 if cine.size() < 5 else cine[4]); ink.set_shader_parameter("blue", blue)

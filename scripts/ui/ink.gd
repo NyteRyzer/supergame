@@ -136,3 +136,12 @@ static func money(n: int) -> String:
 	var s := str(absi(n)); var o := ""
 	while s.length() > 3: o = "," + s.right(3) + o; s = s.left(-3)
 	return ("-$" if n < 0 else "$") + s + o
+
+
+## Breaks words into lines no wider than wd.
+static func wrap(s: String, sz: int, wd: float) -> Array:
+	var out := []; var cur := ""
+	for q in s.split(" "):
+		if cur != "" and Ink.width(cur + " " + q, sz) > wd: out.append(cur); cur = q
+		else: cur = q if cur == "" else cur + " " + q
+	out.append(cur); return out

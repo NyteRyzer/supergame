@@ -99,6 +99,17 @@ func _ready() -> void:
 			"sky": Weather.force = w[1]; Game.world.air.settle(); Game.world.air._bolt = 99.0
 			"hour": Game.s.hour = float(w[1])
 			"pal": Sidekick.summon()
+			"reel":      # two stills from every shot of a scene
+				if Game.hud == null: var hd3 := Hud.new(); main.add_child(hd3); main.move_child(hd3, 0)
+				var fl := Film.new(); fl.shots = Reel.scene(int(w[1])); var seen := {}; if w.size() > 2: fl.shots = [fl.shots[int(w[2])]]
+				Game.hud.open(fl)
+				while is_instance_valid(fl) and not fl.is_queued_for_deletion():
+					for fr: float in [.42, .82]:
+						var key := "%d %.2f" % [fl.on, fr]
+						if not seen.has(key) and fl.t >= fl._len * fr:
+							seen[key] = 1; RenderingServer.render_loop_enabled = true; for q in 2: await get_tree().process_frame
+							await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out.replace(".png", "_%02d.png" % n)); n += 1; RenderingServer.render_loop_enabled = false
+					await get_tree().process_frame
 			"race":
 				var line_ := []; var pts: Array = Races.RUNS[int(w[1])].pts; var last := h.global_position
 				for q: Array in pts: var to := Races._pt(q); var steps := int(last.distance_to(to) / 4.0) + 1; for k in steps: var v := last.lerp(to, float(k) / steps); line_.append_array([v.x, v.y, v.z]); if k == steps - 1: last = to

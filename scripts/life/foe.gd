@@ -67,6 +67,11 @@ func _exit_tree() -> void:
 	all.erase(self); _free_slot()
 
 
+## A machine or a crook that only acts, for scenes.
+static func dummy(k: String) -> Foe: var f := Foe.new(); f.kind = k; f.c = KINDS[k]; f.reach = f.c.reach; f.hp = 1.0; f.full = 1.0; f.set_process(false); f.set_physics_process(false); return f
+func dress_up() -> void: _build(7); set_process(false); set_physics_process(false)
+
+
 func _build(sd: int) -> void:
 	metal = c.has("scene") or c.has("inert")
 	if c.has("inert"): _rock(); return

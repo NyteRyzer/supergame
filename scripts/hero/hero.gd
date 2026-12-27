@@ -1048,6 +1048,8 @@ func _go_down() -> void:
 	if gripped: gripped.let_go(Vector3.ZERO); gripped = null
 	if carrying: carrying.set_down(global_position); carrying = null
 	Sfx.play("ko")
+	if local and Game.hud: Game.hud.banner = "Down, but not out"; Game.hud.banner_t = 0.0; Game.hud.hint_t = 0.0
+	if local: eye.impact(1.0); eye.shake(.9); if not Net.online() and not Game.quiet: Game.slowmo(.3, .9)
 	Game.knocked_out()
 
 

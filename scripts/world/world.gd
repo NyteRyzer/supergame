@@ -101,6 +101,8 @@ var _sent := []              # what the sky was last set for
 
 
 ## Called every frame; the sky, the sun and the haze are only touched when they have moved enough to see.
+var film_hour := -1.0         # a scene has its own time of day
+
 func set_hour(h: float) -> void:
 	hour = fposmod(h, 24.0)
 	if env == null: return

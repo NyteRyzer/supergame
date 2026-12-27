@@ -600,7 +600,7 @@ func _precinct(m: Mesher, d: Mesher, o: Vector3) -> void:
 	for q: String in ["n", "e", "w"]: ar.fr.yard(d, Arch.side(p + Vector3(0, 0, 6), 50, 42, q), 50.0 if q == "n" else 42.0, Mesher.col("6f86b0", Mesher.BRICK))
 	ar.sg.blade("POLICE", "star", p + Vector3(17, 9.8, 27.1), Vector3.BACK, 8.5)
 	ar.doorway(d, p + Vector3(0, 0, 28.8), 5, "3a5f9a")
-	for i in 3: scatter.park(o + Vector3(-22 + i * 9, .15, 33.2), 90.0, -1)
+	for i in 3: scatter.add("police", o + Vector3(-22 + i * 9, .15, 33.2), 90.0)
 
 
 func _larkspur(m: Mesher, d: Mesher, o: Vector3) -> void:

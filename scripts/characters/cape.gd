@@ -48,9 +48,12 @@ func _anchor(x: int) -> Vector3:
 
 func step(dt: float, vel: Vector3) -> void:
 	if rig == null or not is_visible_in_tree(): return
-	dt = clampf(dt, .001, .033)
+	var jump := _anchor(0) - p[0] if _ready_pts and p.size() == W * H else Vector3.ZERO; var give := 40.0 * maxf(dt, .001); dt = clampf(dt, .001, .033)
+	if jump.length() > give and jump.length() < 60.0:      # at speed the cloth rides along, however few frames there are
+		var ride := jump * (1.0 - give / jump.length())
+		for i in W * H: p[i] += ride; o[i] += ride
 	var seg := drop / (H - 1)
-	if not _ready_pts or p.size() != W * H or p[0].distance_to(_anchor(0)) > 6.0:
+	if not _ready_pts or p.size() != W * H or jump.length() >= 60.0:
 		p.resize(W * H); o.resize(W * H)
 		for y in H:
 			for x in W:
