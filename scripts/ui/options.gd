@@ -27,7 +27,9 @@ static func flip(c: VBoxContainer, t: String, k: String) -> void:
 
 static func apply() -> void:
 	Sfx.volumes(); var q := int(Game.opts.quality); var vp := Game.get_viewport()
-	vp.scaling_3d_scale = [.62, .82, 1.0][q]; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	vp.scaling_3d_scale = [.62, .82, 1.0][q]; 
+	# the ink outlines read the depth buffer, which some phones cannot share with multisampling
+	vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("mobile") else [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true)
 	if Game.world: Game.world.sun.directional_shadow_max_distance = [70.0, 130.0, 200.0][q]; Game.world.sun.shadow_enabled = q > 0
 
