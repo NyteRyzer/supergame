@@ -42,6 +42,10 @@ u_night={
 "type": "float",
 "value": 0.0
 }
+u_signal={
+"type": "float",
+"value": 0.0
+}
 u_dot={
 "type": "float",
 "value": 6.0

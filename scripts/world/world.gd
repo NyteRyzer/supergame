@@ -36,7 +36,7 @@ func build(progress: Callable) -> void:
 	scatter = Scatter.new(); add_child(scatter)
 	city = City.new(); add_child(city)
 	await city.build(scatter, func(p: float) -> void: await progress.call(.08 + p * .72))
-	town = Tamarack.new(); add_child(town)
+	town = Tamarack.new(); add_child(town); town.ar.sg.made = city.ar.sg.made; town.ar.names.used = city.ar.names.used      # nothing twice, there either
 	town.build(scatter)
 	wilds = Wilds.new(); add_child(wilds)
 	wilds.build(scatter)

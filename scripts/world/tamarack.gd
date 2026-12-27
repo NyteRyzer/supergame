@@ -4,14 +4,22 @@ extends Node3D
 
 const T := Plan.TOWN
 var scatter: Scatter
+var ar := Arch.new()
 var _rng := RandomNumberGenerator.new()
 var _wheel: Node3D
+
+
+## Main Street, shop by shop: trade, name, kind of sign.
+const STREET := [["diner", "The Perch", "marquee"], ["hardware", "Tenpenny Hardware", "wood"], ["books", "The Dog-Ear", "oval"], ["stationery", "Tamarack Post Office", "plank"], ["bakery", "Rise & Pine", "ribbon"], ["records", "Loon Records", "discs"], ["pharmacy", "Lakeside Drugs", "arch"], ["fish", "Feed & Tackle", "cutout"],
+	["arcade", "The Birch Picture House", "marquee"], ["barber", "The Clip Joint", "crest"], ["icecream", "Two Scoops Short", "sunset"], ["hats", "Mabel's Hats", "gilt"], ["garage", "Olsen & Daughter", "arrow"], ["cafe", "Early Bird Coffee", "burst"], ["antiques", "Attic Overflow", "ticket"], ["toys", "Marbles, Mostly", "tiles"],
+	["florist", "Petal to the Metal", "awning"], ["tailor", "Sew What", "pennants"], ["pub", "The Tin Canoe", "wood"], ["optician", "Clear Lake Opticians", "boomerang"], ["pets", "Feather & Fin", "painted"], ["candy", "The Sugar Shack", "cloud"], ["laundry", "Suds on Second", "lightbox"], ["shoes", "Bootstraps", "deco"],
+	["music", "Pickin' Parlor", "rail"], ["pizza", "Slice of Lake", "pop"], ["camera", "Say Cheese", "checker"], ["office", "Tamarack Savings", "channel"], ["bikes", "Spokes Folks", "neon"], ["cheese", "Curd Is the Word", "panels"]]
 
 
 func build(sc: Scatter) -> void:
 	scatter = sc
 	_rng.seed = 4417
-	var m := Mesher.new(); var d := Mesher.new()
+	var m := Mesher.new(); var d := Mesher.new(); ar.host = self; ar.rng.seed = 90210; ar.begin(m, d)
 	_roads(m)
 	_main_street(m, d)
 	_bridge(m)
@@ -21,7 +29,7 @@ func build(sc: Scatter) -> void:
 	_houses(m, d)
 	_home(m, d)
 	_church(m, d)
-	add_child(m.node()); add_child(d.node(false, 330.0)); 
+	add_child(m.node()); add_child(d.node(false, 330.0)); ar.finish(self, 260.0, 900.0)
 	m.solids.append_array(d.solids)
 	add_child(m.body())
 
@@ -39,14 +47,6 @@ func _decal(path: String, p: Vector3, yaw: float, size: Vector2, both := false) 
 	mi.visibility_range_end = 500.0
 	add_child(mi)
 	return mi
-
-
-func _text(t: String, p: Vector3, yaw: float, size: float, k: String) -> void:
-	var l := Label3D.new()
-	l.text = t; l.font = load("res://assets/fonts/bangers.woff2"); l.font_size = 96; l.outline_size = 20
-	l.pixel_size = size / 96.0; l.modulate = Color(k); l.outline_modulate = Color("26202f"); l.position = p; l.rotation_degrees.y = yaw
-	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD; l.visibility_range_end = 260.0
-	add_child(l)
 
 
 func _strip(m: Mesher, a: Vector3, b: Vector3, w: float, k: Color, y: float) -> void:
@@ -85,39 +85,44 @@ func _roads(m: Mesher) -> void:
 		var px := -990.0 - i * 160.0
 		for k in 2: scatter.add("lamp", Vector3(px - k * 80, 0, 44 + (7.5 if k == 0 else -7.5)), 0 if k == 0 else 180)
 	# road signs
-	for s: Array in [[-1080.0, "TAMARACK 3 MI", 52.6, 90.0], [-5300.0, "METRO CITY 3 MI", 35.4, -90.0]]:
-		for k: float in [-1.0, 1.0]: m.box(Vector3(s[0], 0, s[2] + k * 2.2), Vector3(.25, 5.4, .25), Mesher.col("8d8794"))
-		m.box(Vector3(s[0], 3.6, s[2]), Vector3(.22, 2.2, 7.2), Mesher.col("2f7a5a")); m.box(Vector3(s[0], 3.5, s[2]), Vector3(.16, 2.4, 7.4), Mesher.col("f7f1e0"))
-		_text(s[1], Vector3(s[0] + signf(s[3]) * .14, 4.7, s[2]), s[3], 1.05, "fffdf4")
+	for r: Array in [[-1080.0, "Tamarack", "3 MILES", 52.6, 90.0], [-5300.0, "Metro City", "3 MILES", 35.4, -90.0]]:
+		for k: float in [-1.0, 1.0]: m.box(Vector3(r[0], 0, r[3] + k * 2.2), Vector3(.25, 5.4, .25), Mesher.col("8d8794"))
+		var g := Transform3D(Basis(Vector3.UP, deg_to_rad(r[4])), Vector3(r[0], 4.7, r[3])); var o := Signs.shape("round", 7.6, 2.9); m.plate(g, o, -.1, .1, Mesher.col("f7f1e0"), Mesher.col("8d8794"), true); m.plate(g, Signs.shape("round", 7.3, 2.6), .09, .13, Mesher.col("2f7a5a", Mesher.LIT), Mesher.col("2f7a5a"))
+		ar.sg.centre(ar.sg.far, r[1], "staatliches", Signs.at(g, .5, .38, .15), 1.15, Glyphs.Coat.new("fffdf4", "2f7a5a", .0, "", "", .9)); ar.sg.centre(ar.sg.far, r[2], "staatliches", Signs.at(g, .5, -.72, .15), .58, Glyphs.Coat.new("fffdf4", "2f7a5a", .0, "", "", .9)); ar.sg.far.icon("arrow", Signs.at(g, -2.9, 0, .15, PI * .5), 1.1, Glyphs.Coat.new("ffd35c", "2f7a5a", .0, "", "", .9))
+		if r[0] > -2000.0: ar.finish(self, 260.0, 900.0); ar.begin(m, ar.sg.d)      # four kilometres from everything else: not in one mesh with it
+	# and the painted board everybody photographs
+	var b := Transform3D(Basis(Vector3.UP, PI * .5), Vector3(-5385, 0, 56.5)); var wood := Mesher.col("7a4a2c")
+	for k: float in [-1.0, 1.0]: m.slab(b, Vector3(k * 4.6 - .25, 0, -.25), Vector3(k * 4.6 + .25, 5.4, .25), wood)
+	ar.sg.back(Signs.at(b, 0, 3.2, .0), 9.6, 3.4, "7a4a2c"); ar.sg.landmark(Signs.at(b, 0, 3.2, .02), 10.4, 3.7, "Tamarack", "leaf", "wood", ["8f5a34", "fff0c8", "3a2218", "f2b632"], "rye", "", "", "Welcome to"); m.slab(b, Vector3(-4.4, .72, -.06), Vector3(4.4, 1.4, .1), Mesher.col("e6cfa0", Mesher.LIT)); m.slab(b * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), Vector3(-4.4, .72, -.06), Vector3(4.4, 1.4, .07), wood); ar.sg.centre(ar.sg.far, "POPULATION 2,114 AND ONE GOOSE", "staatliches", Signs.at(b, 0, 1.06, .11), .40, Glyphs.Coat.new("3a2218", "e6cfa0", .0, "", "", .5))
 
 
 func _main_street(m: Mesher, d: Mesher) -> void:
-	var names := [["DINER", "d9483b"], ["HARDWARE", "3a5f9a"], ["BOOKS", "5f8f4a"], ["POST OFFICE", "8f4a33"], ["BAKERY", "e0a03a"], ["RECORDS", "6a4fa0"], ["PHARMACY", "2f8f8a"], ["FEED & TACKLE", "a94f3e"], ["CINEMA", "c23b5a"], ["BARBER", "3a7ca5"]]
-	var k := 0
+	var k := 0; var walls: Array = []
 	for s: float in [-1.0, 1.0]:
-		var x := 112.0
+		var x := 112.0; var end := 999.0; var last: Array = []
 		while x > -112.0:
 			if absf(x - 6) < 14: x -= 22.0; continue      # Maple Lane crosses here
-			var w := _rng.randf_range(12.5, 16.0); var h := _rng.randf_range(6.2, 10.5)
-			var nm: Array = names[k % names.size()]; k += 1
+			var w := _rng.randf_range(12.5, 16.0); var h := _rng.randf_range(6.4, 11.0)
+			var nm: Array = STREET[k % STREET.size()]; k += 1
 			var c := T + Vector3(x - w * .5, .07, s * 17.0)
 			var brick := Color(["b8604a", "d99a6c", "a94f3e", "e6b98a", "c98a80", "9fb0a0"][_rng.randi() % 6])
-			m.box(c, Vector3(w - .3, h, 14), brick, 3, _rng.randf_range(.5, 1), Mesher.col("77708c"), true)
-			var f := s * -7.0; var out := Vector3(0, 0, -s)
-			d.box(c + Vector3(0, h - .2, f), Vector3(w, 1.3, 1.0), Mesher.col("efe0c2"))
-			d.box(c + Vector3(0, 3.5, f - s * .1), Vector3(w - .8, 1.0, .3), Mesher.col(nm[1]))
-			var a := c + Vector3(s * (w * .5 - 1.0), .5, f - s * .06); var b := c + Vector3(-s * (w * .5 - 1.0), .5, f - s * .06)
-			d.quad(a, b, b + Vector3(0, 2.6, 0), a + Vector3(0, 2.6, 0), out, Mesher.col("8fd3e0", Mesher.GLASS))
-			d.box(c + Vector3(0, 0, f - s * .12), Vector3(1.4, 2.9, .2), Mesher.col("5a3a2e"))
-			var n := 7; var aw := (w - 1.2) / n
-			for t in n:
-				var p0 := c + Vector3(-w * .5 + .6 + t * aw, 0, f)
-				var kk := Mesher.col(nm[1]) if t % 2 == 0 else Mesher.col("f7eeda")
-				var hi0 := p0 + Vector3(0, 3.4, 0); var lo0 := p0 + Vector3(0, 2.6, -s * 1.7); var ex := Vector3(aw, 0, 0)
-				if s < 0: d.quad(lo0, lo0 + ex, hi0 + ex, hi0, Vector3(0, .8, .5).normalized(), kk)
-				else: d.quad(lo0 + ex, lo0, hi0, hi0 + ex, Vector3(0, .8, -.5).normalized(), kk)
-			_text(nm[0], c + Vector3(0, 4.0, f - s * .3), 0 if s < 0 else 180, .85, "fff3dc")
+			m.box(c, Vector3(w - .3, h, 14), brick, 3 if h > 8.0 else -1, _rng.randf_range(.5, 1), Mesher.col("77708c"), true, Fronts.top(3.9))
+			if x < end - 1.0:                # nothing next door on this side
+				walls.append([c + Vector3(w * .5 - .15, 0, 0), Vector3.RIGHT, h])
+				if not last.is_empty(): walls.append(last)
+			end = x - w; last = [c - Vector3(w * .5 - .15, 0, 0), Vector3.LEFT, h]
+			var g := Signs.wall(c + Vector3(0, 0, s * -7.0), Vector3(0, 0, -s)); var trim := Mesher.col("efe0c2")
+			var own := ar.names.own(nm[0], nm[1]); own["style"] = nm[2]; ar.fr.shopfront(d, g, w - .3, 3.9, own)
+			# false fronts, gables and cornices: no two rooflines alike
+			match k % 5:
+				0: d.slab(g, Vector3(-w * .5 + .1, h - .3, -.4), Vector3(w * .5 - .1, h + .9, .35), trim)
+				1:
+					for i in 3: m.slab(g, Vector3(-w * (.46 - i * .13), h + i * .75, -.5), Vector3(w * (.46 - i * .13), h + (i + 1) * .75, .1), brick); d.slab(g, Vector3(-w * (.46 - i * .13) - .1, h + (i + 1) * .75 - .12, -.55), Vector3(w * (.46 - i * .13) + .1, h + (i + 1) * .75 + .06, .2), trim)
+				2: var o := PackedVector2Array([Vector2(-w * .49, 0), Vector2(w * .49, 0), Vector2(w * .49, .7)]); Signs._arc(o, 0, .7, w * .30, 1.7, 0, 180, 12); o.append(Vector2(-w * .49, .7)); m.plate(Signs.at(g, 0, h), o, -.45, .12, brick, trim, true); ar.sg.pic(ar.sg.far, own["icon"], Signs.at(g, 0, h + 1.15, .14), 1.5, "f0c060", "3a2218", .7)
+				3: m.gable(c + Vector3(0, h, 0), Vector3(w - .2, 3.0, 14.6), Mesher.col(["8f3b34", "4f6f7a", "5b5470"][k % 3]), brick, false)
+				4: d.slab(g, Vector3(-w * .5 + .1, h - .3, -.4), Vector3(w * .5 - .1, h + .35, .5), trim); ar.sg.plain("%d" % (1888 + k * 3), "rye", g * Vector3(0, h - .95, .06), 0.0 if s < 0 else 180.0, .62, "efe0c2", "3a2218", 0.0, .05, "", false)
 			x -= w
+		walls.append(last)
 		# lamp posts carry the banners
 		for i in 9:
 			var lx := 104.0 - i * 26.0
@@ -127,11 +132,18 @@ func _main_street(m: Mesher, d: Mesher) -> void:
 			scatter.add(["maple_a", "maple_b", "maple_c"][i % 3], T + Vector3(lx - 12, .07, s * 7.4), i * 47, .72)
 		scatter.add("bench", T + Vector3(40, .07, s * 8.6), 0 if s < 0 else 180); scatter.add("bench", T + Vector3(-62, .07, s * 8.6), 0 if s < 0 else 180)
 		scatter.add("hydrant", T + Vector3(24, .07, s * 6.3)); scatter.add("mailbox", T + Vector3(-30, .07, s * 6.6), 0 if s > 0 else 180)
+	# the end walls belong to the sign painters
+	var paint := [["Go Ravens", "STATE CHAMPIONS, ONCE", "star", "raven", "star"], ["Maple Days", "FIRST WEEK OF OCTOBER", "leaf", "leaf", "leaf"], ["Loon Lake", "SWIM WITH A FRIEND", "fish", "gull", "wave"], ["Eat More Pie", "THE PERCH, MAIN STREET", "fork", "apple", "cup"], ["Slow Down", "THE GOOSE LIVES HERE", "gull", "heart", "gull"], ["Birch Beer", "BOTTLED IN TAMARACK SINCE 1922", "leaf", "mug", "leaf"], ["Tamarack Mill", "SAWING SINCE 1888", "hammer", "leaf", "wrench"], ["Count the Stars", "WE LEFT THE LIGHTS OFF", "moon", "star", "spark"]]
+	for i in walls.size():
+		var q: Array = walls[i]; var t: Array = paint[i % paint.size()]; var g := Signs.wall(q[0], q[1]); var pics: Array = []
+		for j in 3: pics.append(t[2 + j] if Glyphs.has(t[2 + j]) else ["star", "sun", "leaf"][j])
+		ar.sg.mural(Signs.at(g, 0, .5, .02), 12.4, float(q[2]) - 1.1, PackedStringArray([t[0], t[1]]), pics)
+		d.slab(g, Vector3(-7.0, 0, .0), Vector3(7.0, .42, .12), Mesher.col("8d8794"))
 	# bus shelter
 	var bp: Vector3 = Plan.PLACES.bus_town.pos
 	m.box(bp + Vector3(0, 2.5, 1.0), Vector3(5, .2, 2.2), Mesher.col("2f8f8a")); m.box(bp + Vector3(0, 0, 2.0), Vector3(5, 2.5, .15), Mesher.col("8fd3e0", Mesher.GLASS))
 	for s: float in [-1.0, 1.0]: m.box(bp + Vector3(s * 2.4, 0, 1.0), Vector3(.15, 2.5, .15), Mesher.col("3b3550"))
-	_text("BUS TO METRO CITY", bp + Vector3(0, 2.95, -.1), 180, .5, "fff3c0")
+	ar.sg.landmark(Transform3D(Basis(Vector3.UP, PI), bp + Vector3(0, 3.15, -.12)), 5.2, .95, "Bus to Metro City", "bus", "plank", ["1f5f5b", "ffe7b0", "14241f", "f2b632"], "staatliches", "")
 
 
 func _bridge(m: Mesher) -> void:
@@ -147,8 +159,7 @@ func _bridge(m: Mesher) -> void:
 	m.solids.append([Transform3D(Basis(), c + Vector3(0, 7, 0)), Vector3(78, 2.4, 11)])
 	m.quad(c + Vector3(-39, 5.6, -6), c + Vector3(39, 5.6, -6), c + Vector3(39, 5.6, 6), c + Vector3(-39, 5.6, 6), Vector3.DOWN, beam)
 	for s: float in [-1.0, 1.0]: _decal("res://assets/textures/raven_crest.png", c + Vector3(s * 39.08, 7.0, 0), s * 90.0, Vector2(2.2, 2.2))
-	_text("WELCOME TO TAMARACK", c + Vector3(38.35, 5.2, 0), 90, .95, "fff3dc")
-	_text("COME BACK SOON", c + Vector3(-38.35, 5.2, 0), -90, .95, "fff3dc")
+	ar.sg.plain("WELCOME TO TAMARACK", "rye", c + Vector3(38.27, 5.2, 0), 90, .72, "fff3dc", "3a1210", 9.4, .05, "5a1a18"); ar.sg.plain("COME BACK SOON", "rye", c + Vector3(-38.27, 5.2, 0), -90, .72, "fff3dc", "3a1210", 9.4, .05, "5a1a18")
 
 
 func _mill(m: Mesher, d: Mesher) -> void:
@@ -158,7 +169,7 @@ func _mill(m: Mesher, d: Mesher) -> void:
 	for i in 9: d.box(c + Vector3(-8.5 + i * 2.12, 0, 11.03), Vector3(.12, 8, .06), Mesher.col("7a4a2e"))
 	for i in 3: d.box(c + Vector3(8.56, 2.4, -7 + i * 6.5), Vector3(.1, 2.2, 1.8), Mesher.col("8fd3e0", Mesher.GLASS)); 
 	d.box(c + Vector3(0, 0, 11.1), Vector3(5, 5, .1), Mesher.col("7a4a2e"))
-	_text("TAMARACK SAWMILL", c + Vector3(0, 6.6, 11.2), 0, 1.1, "fff3dc")
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), c), 0, 7.3, 11.15), 15.5, 3.4, "Tamarack Sawmill", "leaf", "painted", ["8f3b34", "fff0c8", "3a1210", "f2b632"], "sancreek", "", "CUT, PLANED, DELIVERED")
 	_wheel = Mesher.prop_node("millwheel"); _wheel.position = Vector3(-5459.4, 1.3, -4); _wheel.rotation_degrees.y = 90; add_child(_wheel)
 	for i in 3:
 		for k in 4 - i: m.prism(c + Vector3(-15 + k * 1.3 + i * .65, .6 + i * 1.1, 4), Mesher.ngon(8, .6), .1, wood)
@@ -173,12 +184,12 @@ func _school(m: Mesher, d: Mesher) -> void:
 	m.box(c + Vector3(24, 0, 24), Vector3(30, 12, 26), Mesher.col("d99a6c"), 4, .2, Mesher.col("77708c"), true)
 	d.box(c + Vector3(0, .1, -15.05), Vector3(5, 3.6, .2), Mesher.col("8fd3e0", Mesher.GLASS))
 	for i in 3: d.box(c + Vector3(0, 0, -15.4 - i * .5), Vector3(9, .45 - i * .15, .6), Mesher.col("cfc6b8"))
-	_text("TAMARACK HIGH", c + Vector3(0, 5.4, -15.2), 180, 1.5, "fff3dc")
+	ar.sg.plain("TAMARACK HIGH", "alfa-slab-one", c + Vector3(0, 5.6, -15.03), 180, 1.25, "3a2a5a", "fff3dc", 18.0, .14, "1f1636")
 	_decal("res://assets/textures/raven_crest.png", c + Vector3(0, 9.6, -15.2), 180, Vector2(5.4, 5.4))
 	# the bronze raven out front
 	m.prism(Vector3(-5600, 0, 143), Mesher.ngon(8, 2.0), 1.5, Mesher.col("cfc6b8"), -1, 0, Color(0, 0, 0, 0), .8, true)
 	var r := Mesher.prop_node("raven"); r.scale = Vector3.ONE * 1.9; r.position = Vector3(-5600, 1.5, 143); add_child(r)
-	_text("HOME OF THE RAVENS", Vector3(-5600, .8, 141.2), 180, .55, "ffd35c")
+	ar.sg.plain("HOME OF THE RAVENS", "alfa-slab-one", Vector3(-5600, .78, 141.08), 180, .26, "3a2a5a", "cfc6b8", 0.0, .0, "", false)
 	# football field
 	var f := Vector3(-5698, 0, 190)
 	m.box(f + Vector3(0, .0, 0), Vector3(44, .07, 76), Mesher.col("5f9a4a"))
@@ -204,7 +215,7 @@ func _water_tower(m: Mesher) -> void:
 	for i in 4:
 		var yaw := i * 90.0 + 11.25; var bs := Basis(Vector3.UP, deg_to_rad(yaw))
 		_decal("res://assets/textures/raven_crest.png", c + Vector3(0, 27.2, 0) + bs * Vector3(0, 0, 7.75), yaw, Vector2(6.2, 6.2))
-		_text("TAMARACK", c + Vector3(0, 23.2, 0) + bs * Vector3(0, 0, 7.8), yaw, 1.4, "c8502f")
+		ar.sg.far.line("TAMARACK", "rye", Transform3D(bs, c + Vector3(0, 22.5, 0) + bs * Vector3(0, 0, 7.66)), 1.15, Glyphs.Coat.new("c8502f", "fff3dc", .04, "7a2f1a", "", .7), "wrap", 7.66)
 
 
 func _cottage(m: Mesher, d: Mesher, p: Vector3, yaw: float, k: String, roof: String) -> void:
@@ -248,7 +259,7 @@ func _home(m: Mesher, d: Mesher) -> void:
 	m.gable(g + Vector3(0, 5.6, 0), Vector3(12.6, 3.6, 11), Mesher.col("5b5470"), Mesher.col("b03a34"), false)
 	d.box(g + Vector3(0, .05, 5.02), Vector3(7, 4.2, .1), Mesher.col("46344a"))
 	for s: float in [-1.0, 1.0]: d.box(g + Vector3(s * 5.2, .05, 5.9), Vector3(.2, 4.2, 1.8), Mesher.col("f7f1e0"))
-	_text("ENGINES & OARS", g + Vector3(0, 5.0, 5.2), 0, .85, "fff3dc")
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), g), 0, 5.7, 5.06), 9.4, 2.0, "Engines & Oars", "wrench", "wood", ["8f5a34", "fff0c8", "3a2218", "f2b632"], "rye", "")
 	d.put("boat", g + Vector3(-1.4, .1, 8.6), 74)
 	# dock into the lake
 	for i in 12: m.box(c + Vector3(3, .1, -7 - i * 2.4), Vector3(2.8, .2, 2.2), Mesher.col("a8683f"))

@@ -12,7 +12,14 @@ uniform vec3 sun : source_color = vec3(1.0, 0.86, 0.42);
 uniform vec3 sun_dir = vec3(0.4, 0.6, 0.5);
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
-float puffs(vec2 p) { return n2(p) * 0.52 + n2(p * 2.1 + 7.3) * 0.28 + n2(p * 4.4 + 3.1) * 0.20; }
+vec2 h22(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// round bumps packed side by side: the scalloped edge of a drawn cloud
+float bumps(vec2 p) {
+	vec2 i = floor(p), f = fract(p); float m = 1.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 q = g + h22(i + g) * 0.8 + 0.1 - f; m = min(m, dot(q, q)); }
+	return 1.0 - m;
+}
+float puffs(vec2 p) { float b = n2(p * 0.62) * 0.60 + n2(p * 1.5 + 7.3) * 0.16; return b + bumps(p * 2.6) * 0.24 * smoothstep(0.30, 0.42, b); }
 void sky() {
 	vec3 d = EYEDIR;
 	float y = max(d.y, 0.0);
@@ -28,12 +35,12 @@ void sky() {
 	if (d.y > 0.015) {
 		vec2 u = d.xz / (d.y + 0.16) * 1.15 + vec2(TIME * 0.004, 0.0);
 		float n = puffs(u);
-		float n_up = puffs(u - d.xz * 0.0 + normalize(sd.xz + 0.001) * 0.10);
-		float cover = 0.56;
-		float m = smoothstep(cover, cover + 0.008, n) * smoothstep(0.03, 0.14, d.y);
-		vec3 cc = mix(cloud, cloud_shade, smoothstep(0.0, 0.02, n_up - n + 0.005));
-		c = mix(c, cc, m);
-		c = mix(c, cloud_shade * 0.55, smoothstep(0.010, 0.0, abs(n - cover)) * smoothstep(0.05, 0.16, d.y) * 0.5);
+		float n_up = puffs(u - normalize(sd.xz + 0.001) * 0.17);
+		float cover = 0.60; float w = clamp(fwidth(n), 0.0005, 0.03); float fade = smoothstep(0.03, 0.12, d.y);
+		float m = smoothstep(-w, w, n - cover) * fade;
+		float sh = smoothstep(-w, w, cover + 0.035 - n_up) * step(n, cover + 0.13);      // a second row of bumps down the side away from the sun
+		c = mix(c, mix(cloud, cloud_shade, sh), m);
+		c = mix(c, cloud_shade * 0.42, (1.0 - smoothstep(w * 1.8, w * 3.0, n - cover)) * smoothstep(-w, 0.0, n - cover) * fade * 0.75);      // inked edge, the same width all over
 	}
 	if (u_night > 0.01 && d.y > 0.0) {
 		vec2 st = d.xz / (d.y + 0.35) * 26.0; vec2 id = floor(st); vec2 f = fract(st) - 0.5; float r = h21(id);

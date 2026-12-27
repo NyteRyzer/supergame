@@ -7,10 +7,31 @@ var cars: Array[Car] = []
 var proxies := {}             # scenery id to Car
 var count := 15
 var _t := 0.0
+var clock := 0.0              # seconds into the traffic lights' round
 
 
 func _focus() -> Vector3:
 	return Game.hero.global_position if Game.hero else Vector3.ZERO
+
+
+## What a car sees at the crossing by p, driving along the avenue (z) or the street (x): 2 green, 1 amber, 0 red.
+static func light(t: float, p: Vector3, along_z: bool) -> int:
+	var q := fposmod(t + (floorf(p.x / Plan.PITCH) + floorf(p.z / Plan.PITCH)) * 3.0 + (9.0 if along_z else 0.0), 18.0)
+	return 2 if q < 7.0 else 1 if q < 8.6 else 0
+
+
+## Is the car coming up to a line it has to wait at?
+func held(c: Car) -> bool:
+	if c.has_meta("highway") or c.state != Car.DRIVE: return false
+	var f := c.fwd(); var n := c.nose(); var z := absf(f.z) > absf(f.x)
+	if absf(f.z if z else f.x) < .96 or not Plan.in_city(n): return false
+	var mid := Vector3((floorf(n.x / Plan.PITCH) + .5) * Plan.PITCH, 0, (floorf(n.z / Plan.PITCH) + .5) * Plan.PITCH)
+	var gap := (mid - n).dot(f) - 9.2
+	return gap > -.6 and gap < 1.5 + c.speed * c.speed / 26.0 and light(clock, mid, z) < 2
+
+
+func _process(dt: float) -> void:
+	clock = fposmod(clock + dt, 18.0); RenderingServer.global_shader_parameter_set("u_signal", clock)
 
 
 func _physics_process(dt: float) -> void:

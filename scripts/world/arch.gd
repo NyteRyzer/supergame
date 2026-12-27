@@ -5,7 +5,6 @@ extends RefCounted
 const STONE := ["f1e4c8", "e8cfa0", "dcd8cc", "d98b6a", "c98a80", "e6b98a", "cfd8d0", "e0a890", "b8c4b0", "f0d9a0"]
 const GLASSY := ["5fa9ad", "4f86ae", "6f7fa6", "3f7f8c", "7fb4b8", "56649a", "5f9f8a", "8a86c0", "c08a7a", "3f6f9f"]
 const BRICKS := ["c2603f", "a94f3e", "d99a6c", "b8784f", "8f5a4c", "cf8a5a", "9a4a4a", "b0a08a", "7f6a6a", "e0b080"]
-const AWN := ["d9483b", "2f8f8a", "f2b632", "3a5f9a", "e87f3a", "5f8f4a", "8a4f9f", "c23b5a"]
 const METAL := ["f0bb45", "e0764a", "3f8f7a", "d9dde0", "b9793a", "4f7f9a"]
 const ROOF := "77708c"
 const DARKC := "3b3550"
@@ -16,7 +15,25 @@ var rng := RandomNumberGenerator.new()
 var names := Names.new()
 var host: Node3D
 var made := {}              # every shape/crown/colour combination used so far
-var signs := 0
+var sg := Signs.new()
+var fr := Fronts.new()
+var written: Array = []     # every line of lettering put up, for the tests
+
+
+func _init() -> void:
+	sg.rng = rng; fr.rng = rng; fr.sg = sg
+
+
+## Signs go into two meshes per block: small ones for the street, big ones that read across town.
+func begin(m: Mesher, d: Mesher) -> void:
+	sg.m = m; sg.d = d; sg.near = Glyphs.new(); sg.far = Glyphs.new()
+
+
+func finish(parent: Node3D, close := 210.0, long := 950.0) -> void:
+	for q: Array in [[sg.near, close], [sg.far, long]]:
+		var l: Glyphs = q[0]
+		if not l.v.is_empty(): parent.add_child(l.node(q[1]))
+		written.append_array(l.lines)
 
 
 func col(h: String, k := Mesher.PLAIN) -> Color:
@@ -27,112 +44,16 @@ func pick(a: Array) -> Variant:
 	return a[rng.randi() % a.size()]
 
 
-# ------------------------------------------------------------------ signs
-func text(t: String, p: Vector3, yaw: float, size: float, k := Color("fff3c0"), outline := Color("26202f"), far := 0.0, max_w := 0.0) -> Label3D:
-	var l := Label3D.new()
-	l.text = t
-	l.font = load("res://assets/fonts/bangers.woff2")
-	l.font_size = 64
-	l.outline_size = 14
-	if max_w > 0.0: size = minf(size, max_w / maxf(t.length() * .47, 1.0))
-	l.pixel_size = size / 64.0
-	l.modulate = k; l.outline_modulate = outline
-	l.position = p; l.rotation_degrees.y = yaw
-	l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-	l.double_sided = false      # or the back of a sign reads as mirror writing
-	l.visibility_range_end = far if far > 0.0 else 70.0 + size * 80.0
-	host.add_child(l)
-	signs += 1
-	return l
+## The door side of a building as a wall to put things on: the middle of its foot, x to the right, z outward.
+static func side(p: Vector3, w: float, dd: float, face: String) -> Transform3D:
+	var out: Vector3 = {"s": Vector3.BACK, "n": Vector3.FORWARD, "e": Vector3.RIGHT, "w": Vector3.LEFT}[face]
+	return Signs.wall(p + Vector3(out.x * w * .5, 0, out.z * dd * .5), out)
 
 
-## Letters stacked down a lit blade that sticks out over the pavement.
-func blade(d: Mesher, t: String, p: Vector3, out: Vector3, k: String, tk: String, size := 1.5) -> void:
-	var n := t.length()
-	var h := n * size * .92 + .8
-	var side := Vector3(-out.z, 0, out.x)
-	var c := p + out * (size * .75 + .3)
-	var s := Vector3(size * 1.35, h, .45) if absf(out.x) > .5 else Vector3(.45, h, size * 1.35)
-	d.box(c - Vector3(0, h * .5, 0), s, col(k))
-	var s2 := Vector3(size * 1.35 + .25, h + .25, .3) if absf(out.x) > .5 else Vector3(.3, h + .25, size * 1.35 + .25)
-	d.box(c - Vector3(0, h * .5 + .125, 0), s2, col(tk, Mesher.GLOW))
-	var stacked := "\n".join(t.split(""))
-	for q: float in [-1.0, 1.0]:
-		var l := text(stacked, c + side * q * .24, rad_to_deg(atan2(side.x * q, side.z * q)), size, Color(tk))
-		l.line_spacing = -22.0
-		l.visibility_range_end = 190.0
-
-
-## Freestanding letters on a rooftop frame.
-func roof_sign(m: Mesher, t: String, p: Vector3, yaw: float, w: float, k: String) -> void:
-	var bs := Basis(Vector3.UP, deg_to_rad(yaw)); var size := clampf(w / maxf(t.length() * .47, 1.0), 1.4, 6.5)
-	var half := t.length() * .235 * size
-	for i in 4:
-		var x := lerpf(-half, half, i / 3.0)
-		m.beam(p + bs * Vector3(x, 0, 0), p + bs * Vector3(x, size * 1.25 + .8, 0), .22, col(DARKC))
-		m.beam(p + bs * Vector3(x, size, 0), p + bs * Vector3(x, 0, -size * .7), .18, col(DARKC))
-	for y: float in [.7, size * 1.15 + .7]: m.beam(p + bs * Vector3(-half - .4, y, 0), p + bs * Vector3(half + .4, y, 0), .2, col(DARKC))
-	text(t, p + bs * Vector3(0, size * .62 + .7, .25), yaw, size, Color(k), Color("26202f"), 700.0)
-	text(t, p + bs * Vector3(0, size * .62 + .7, -.25), yaw + 180.0, size, Color(k), Color("26202f"), 700.0)
-
-
-func billboard(m: Mesher, p: Vector3, yaw: float, w := 9.0) -> void:
-	var a: Array = names.ad(); var bs := Basis(Vector3.UP, deg_to_rad(yaw)); var h := w * .46
-	var o := p + Vector3(0, 2.2, 0)
-	for x: float in [-w * .35, w * .35]: m.beam(p + bs * Vector3(x, 0, -.3), p + bs * Vector3(x, 2.4 + h, -.3), .3, col(DARKC))
-	var r := bs * Vector3.RIGHT * w * .5; var u := Vector3(0, h, 0); var f := bs * Vector3.BACK
-	var g := .22
-	m.quad(o - r - f * .1 - Vector3(0, g, 0), o + r - f * .1 - Vector3(0, g, 0), o + r + u - f * .1 + Vector3(0, g, 0), o - r + u - f * .1 + Vector3(0, g, 0), f, col("f7eeda"))
-	m.quad(o + r - f * .4, o - r - f * .4, o - r + u - f * .4, o + r + u - f * .4, -f, col(DARKC))
-	m.quad(o - r * .97 + f * .02, o + r * .97 + f * .02, o + r * .97 + u + f * .02, o - r * .97 + u + f * .02, f, col(a[2]))
-	# a sunburst wedge and a big dot, so each one reads as a drawing from far away
-	var c := o + u * .5 + r * (.55 if rng.randf() < .5 else -.55)
-	for i in 7:
-		var t0 := i * TAU / 7; var t1 := t0 + .42
-		m.tri(c + f * .04, c + f * .04 + (bs * Vector3(cos(t0), sin(t0), 0)) * h * .46, c + f * .04 + (bs * Vector3(cos(t1), sin(t1), 0)) * h * .46, f, col(a[3]).lerp(col(a[2]), .45))
-	text(a[0], o + u * .60 + f * .12, yaw, w * .19, Color(a[3]), Color("26202f") if a[3] != "26202f" else Color("fff3dc"), 260.0, w * .92)
-	text(a[1], o + u * .20 + f * .12, yaw, w * .085, Color(a[3]), Color(a[2]), 170.0, w * .9)
-
-
-# ------------------------------------------------------------------ street level
-## Shop windows, awnings and named signs along one wall. a to b runs left to right seen from the street.
-func shopfront(d: Mesher, a: Vector3, b: Vector3, out: Vector3, h := 4.2, named := true) -> void:
-	var l := a.distance_to(b); var along := (b - a) / l
-	var n := maxi(int(l / 9.0), 1); var w := l / n
-	var yaw := rad_to_deg(atan2(out.x, out.z))
-	for i in n:
-		var p := a + along * (i * w); var q := p + along * w
-		var e := out * .06; var m1 := along * .35
-		var k: String = pick(AWN); var style := rng.randi() % 5
-		d.quad(p + m1 + e + Vector3(0, .5, 0), q - m1 + e + Vector3(0, .5, 0), q - m1 + e + Vector3(0, h - 1.0, 0), p + m1 + e + Vector3(0, h - 1.0, 0), out, col("8fd3e0", Mesher.GLASS))
-		d.quad(p + m1 + out * .12 + Vector3(0, h - 1.0, 0), q - m1 + out * .12 + Vector3(0, h - 1.0, 0), q - m1 + out * .12 + Vector3(0, h + .2, 0), p + m1 + out * .12 + Vector3(0, h + .2, 0), out, col(k).darkened(.12))
-		var dx := along * (w * (.5 if style == 0 else .82 if style < 3 else .18))      # the door
-		d.quad(p + dx - along * .65 + out * .1, p + dx + along * .65 + out * .1, p + dx + along * .65 + out * .1 + Vector3(0, 2.7, 0), p + dx - along * .65 + out * .1 + Vector3(0, 2.7, 0), out, col(k).darkened(.45))
-		if style < 2:            # striped awning
-			_awning(d, p + m1, q - m1, out, h - .8, col(k), col("f7eeda"), 7)
-		elif style == 2:         # plain canvas
-			_awning(d, p + m1, q - m1, out, h - .8, col(k), col(k), 1)
-		elif style == 3:         # flat steel canopy
-			var c := (p + q) * .5 + out * .9 + Vector3(0, h - 1.1, 0)
-			d.box(c, Vector3(w - .7, .22, 1.8) if absf(out.z) > .5 else Vector3(1.8, .22, w - .7), col(DARKC))
-		if named:
-			text(names.shop(), (p + q) * .5 + out * (.2 if style != 3 else .25) + Vector3(0, h - .38, 0), yaw, .82, Color(["fff3dc", "ffe07a", "fffdf4"][rng.randi() % 3]), Color("26202f"), 95.0, w - 1.2)
-
-
-func _awning(d: Mesher, a: Vector3, b: Vector3, out: Vector3, y: float, k: Color, k2: Color, n: int) -> void:
-	var w := a.distance_to(b) / n; var along := (b - a).normalized(); var nn := (Vector3.UP + out * .6).normalized()
-	for t in n:
-		var c0 := a + along * (t * w); var c1 := c0 + along * w; var kk := k if t % 2 == 0 else k2
-		d.quad(c0 + out * 1.7 + Vector3(0, y - .9, 0), c1 + out * 1.7 + Vector3(0, y - .9, 0), c1 + out * .1 + Vector3(0, y, 0), c0 + out * .1 + Vector3(0, y, 0), nn, kk)
-		d.quad(c1 + out * 1.7 + Vector3(0, y - .9, 0), c0 + out * 1.7 + Vector3(0, y - .9, 0), c0 + out * .1 + Vector3(0, y, 0), c1 + out * .1 + Vector3(0, y, 0), -nn, kk.darkened(.35))
-
-
-## Shops on the sides of a building that face a street. faces is a set of "nsew".
-func fronts(d: Mesher, p: Vector3, w: float, dd: float, h := 4.2, faces := "nsew", named := true) -> void:
-	if "s" in faces: shopfront(d, p + Vector3(-w * .5, 0, dd * .5), p + Vector3(w * .5, 0, dd * .5), Vector3.BACK, h, named)
-	if "n" in faces: shopfront(d, p + Vector3(w * .5, 0, -dd * .5), p + Vector3(-w * .5, 0, -dd * .5), Vector3.FORWARD, h, named)
-	if "e" in faces: shopfront(d, p + Vector3(w * .5, 0, dd * .5), p + Vector3(w * .5, 0, -dd * .5), Vector3.RIGHT, h, named)
-	if "w" in faces: shopfront(d, p + Vector3(-w * .5, 0, -dd * .5), p + Vector3(-w * .5, 0, dd * .5), Vector3.LEFT, h, named)
+## Shops on the sides of a building that face a street. faces is a set of "nsew"; lobbies are the names over the doors, one side each.
+func fronts(d: Mesher, p: Vector3, w: float, dd: float, h := 4.2, faces := "nsew", named := true, lobbies: Array = []) -> void:
+	for i in faces.length():
+		var c := faces[i]; fr.row(d, side(p, w, dd, c), w if c in "sn" else dd, h, names, named, lobbies[i] if i < lobbies.size() else "")
 
 
 func doorway(d: Mesher, p: Vector3, w: float, k: String) -> void:
@@ -144,7 +65,7 @@ func doorway(d: Mesher, p: Vector3, w: float, k: String) -> void:
 	d.box(p + Vector3(0, .02, 2.4), Vector3(w * .6, .03, 4.4), col(k).darkened(.1))
 
 
-func rooftop(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float) -> void:
+func rooftop(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, yaw := 0.0) -> void:
 	var edge := col("e9dcc0")
 	d.box(p + Vector3(0, 0, dd * .5 - .2), Vector3(w, .9, .4), edge); d.box(p + Vector3(0, 0, -dd * .5 + .2), Vector3(w, .9, .4), edge)
 	d.box(p + Vector3(w * .5 - .2, 0, 0), Vector3(.4, .9, dd - .8), edge); d.box(p + Vector3(-w * .5 + .2, 0, 0), Vector3(.4, .9, dd - .8), edge)
@@ -157,7 +78,8 @@ func rooftop(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float) -> void:
 	elif r < .62 and minf(w, dd) > 11:  # pool
 		d.box(p + Vector3(w * .15, 0, 0), Vector3(w * .4, .4, dd * .55), col("f7eeda"), -1, 0, col("4fc0d0"))
 	elif r < .72 and w > 10:
-		billboard(m, p + Vector3(0, 0, dd * .3), 0, minf(w * .8, 11))
+		var bs := Basis(Vector3.UP, deg_to_rad(yaw)); var turned := absf(sin(deg_to_rad(yaw))) > .5
+		sg.billboard(names.ad(), p + bs * Vector3(0, 0, (w if turned else dd) * .5 - 1.6), yaw, minf((dd if turned else w) * .86, 12))
 	if r > .3: m.box(p + Vector3(-w * .2, 0, dd * .1), Vector3(minf(w * .3, 6), 2.8, minf(dd * .3, 5)), col("b9ad9c"), -1, 0, col(ROOF))
 	for k in 2: d.put("ac", p + Vector3(w * rng.randf_range(-.38, .38), 0, dd * rng.randf_range(-.38, .38)), 0, 2.0)
 	if r > .85: d.put("dish", p + Vector3(w * .3, 0, dd * .3), rng.randf() * 360, .8)
@@ -198,8 +120,7 @@ func crown(m: Mesher, d: Mesher, kind: String, p: Vector3, w: float, h: float, k
 			for s: float in [-1.0, 1.0]:
 				m.box(p + Vector3(0, 0, s * w * .46), Vector3(w * .92, w * .22, .4), k); m.box(p + Vector3(s * w * .46, 0, 0), Vector3(.4, w * .22, w * .92), k)
 		"sign":
-			var t := nm.get_slice(" ", 0).to_upper()
-			roof_sign(m, t, p + Vector3(0, 0, w * .36), 0, w * .95, ["ffe07a", "ff7fb8", "7fe0d0", "ff9a5a"][rng.randi() % 4])
+			sg.roof(nm.get_slice(" ", 0), ["star", "sun", "bolt", "crown", "gem", "atom", "moon", "eye"][rng.randi() % 8], p + Vector3(0, 0, w * .36), 0, w * .95)
 
 
 ## Builds one tower and returns its name.
@@ -331,13 +252,15 @@ func tower(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, want
 
 # ------------------------------------------------------------------ small buildings
 ## A row house. side is the quarter turn it faces. Shape, trim, roof and colour all vary.
-func rowhouse(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, side: int, shop: bool) -> void:
+func rowhouse(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, side_: int, shop: bool) -> void:
 	h = snappedf(h, 3.3) + .8
-	var q := side % 2; var bs := Basis(Vector3.UP, side * PI * .5)
+	var lift := Fronts.top(3.9) if shop else 0.0
+	if shop: h = maxf(h, lift + 4.2)
+	var q := side_ % 2; var bs := Basis(Vector3.UP, side_ * PI * .5)
 	var ax := func(v: Vector3) -> Vector3: return v if q == 0 else Vector3(v.z, v.y, v.x)
 	var k: String = pick(BRICKS + ["efe0c2", "9fb8b0", "b8a0b8", "d8c890"]); var c := col(k)
-	var st: int = [3, 3, 3, 0][rng.randi() % 4]
-	m.box(p, ax.call(Vector3(w, h, dd)), c, st, rng.randf_range(.5, 1.0) if rng.randf() < .7 else rng.randf() * .45, col(ROOF), true)
+	var st: int = [3, 3, 3, 0][rng.randi() % 4]; var cols := maxi(roundi(w / Mesher.CELL[st].x), 1); var pitch := w / cols
+	m.box(p, ax.call(Vector3(w, h, dd)), c, st, rng.randf_range(.5, 1.0) if rng.randf() < .7 else rng.randf() * .45, col(ROOF), true, lift)
 	var trim := col(pick(["efe0c2", "fbf4e4", "4a4460", "cfd8d0"])); var f := bs * Vector3(0, 0, dd * .5)
 	var top := rng.randi() % 7
 	match top:
@@ -350,84 +273,130 @@ func rowhouse(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, s
 			m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, .1) if q == 0 else Mesher.chamfer(dd, w, .1), 3.4, slate, -1, 0, col(ROOF), .8)
 			for i in 2: m.box(p + bs * Vector3((i - .5) * w * .45, h + .3, dd * .5 - 1.1), ax.call(Vector3(1.4, 2.2, 1.6)), trim); d.box(p + bs * Vector3((i - .5) * w * .45, h + .6, dd * .5 - .28), ax.call(Vector3(.9, 1.5, .1)), col("8fd3e0", Mesher.GLASS))
 		3:   # corner turret
-			m.prism(p + bs * Vector3(w * .5 - 1.6, 3.4, dd * .5 - .9), Mesher.ngon(8, 1.9), h - 1.4, c.lightened(.08), 3, .2, trim)
+			m.prism(p + bs * Vector3(w * .5 - 1.6, 5.6, dd * .5 - .9), Mesher.ngon(8, 1.9), h - 3.6, c.lightened(.08), 3, .2, trim)
 			m.prism(p + bs * Vector3(w * .5 - 1.6, h + 2.0, dd * .5 - .9), Mesher.ngon(8, 2.4), 3.6, col(pick(METAL)), -1, 0, trim, .03)
+			m.prism(p + bs * Vector3(w * .5 - 1.6, 5.0, dd * .5 - .9), Mesher.ngon(8, 1.2), .6, trim, -1, 0, trim, 1.6)
 		4:   # gable to the street
 			m.gable(p + Vector3(0, h, 0), ax.call(Vector3(w + .4, 3.6, dd + .6)), col(pick(["5b5470", "8f3b34", "4f7f7a"])), c, q == 1)
-		5: rooftop(m, d, p + Vector3(0, h, 0), w if q == 0 else dd, dd if q == 0 else w)
+		5: rooftop(m, d, p + Vector3(0, h, 0), w if q == 0 else dd, dd if q == 0 else w, side_ * 90.0)
 		6:   # arched pediment
 			m.box(p + bs * Vector3(0, h, dd * .5 - .35), ax.call(Vector3(w, 1.1, .7)), trim); m.prism(p + bs * Vector3(0, h + 1.1, dd * .5 - .35), Mesher.ngon(4, w * .22, PI * .25), 1.6, trim, -1, 0, trim, .3)
-	d.box(p + f + Vector3(0, 3.5, 0), ax.call(Vector3(w, .22, .3)), trim)
-	if shop:
-		var right := bs * Vector3.RIGHT
-		shopfront(d, p + f - right * w * .5, p + f + right * w * .5, bs * Vector3.BACK, 3.9)
-	else:
-		var dx := w * (.25 if rng.randf() < .5 else -.25)
-		for s in 3: d.box(p + f + bs * Vector3(dx, 0, .35 + (2 - s) * .38), ax.call(Vector3(1.7, .24 * (s + 1), .42)), col("cfc6b8"))
-		d.box(p + f + bs * Vector3(dx, .72, .03), ax.call(Vector3(1.25, 2.3, .14)), col(pick(["2f6f6a", "8f2f2f", "3a5f9a", "4a3b33", "d9a441", "5f3f6f"])))
-		d.box(p + f + bs * Vector3(dx, 3.0, .12), ax.call(Vector3(1.8, .25, .5)), trim)
-	var extra := rng.randf()
+	var g := Signs.wall(p + f, bs * Vector3.BACK); var hall := rng.randi() % cols; var dx := -w * .5 + (hall + .5) * pitch
+	if shop: fr.row(d, g, w, 3.9, names)
+	else: _stoop(d, Signs.at(g, dx, 0), minf(pitch - .1, 2.5), trim)
+	if not shop: d.box(p + f + Vector3(0, 3.42, 0), ax.call(Vector3(w, .2, .3)), trim)
+	# iron and stone on the front, lined up with the windows and clear of the door
+	var extra := rng.randf(); var at := (hall + 1 + rng.randi() % maxi(cols - 1, 1)) % cols; var ex := -w * .5 + (at + .5) * pitch; var y0 := lift if shop else 3.3; var fl: float = (h - lift) / maxf(floorf((h - lift) / Mesher.CELL[st].y + .35), 1.0); y0 = lift + (0.0 if shop else fl)
+	if top == 3: ex = -absf(ex)
 	if extra < .28:         # fire escape
-		var iron := col(DARKC); var yy := 4.2; var ex := -w * .22
+		var iron := col(DARKC); var yy := y0 + .1
 		while yy < h - 2.5:
-			d.box(p + f + bs * Vector3(ex, yy, .55), ax.call(Vector3(2.6, .1, 1.0)), iron); d.box(p + f + bs * Vector3(ex, yy + .9, 1.02), ax.call(Vector3(2.6, .07, .07)), iron)
-			if yy + 3.3 < h - 2.5: d.beam(p + f + bs * Vector3(ex - 1.1, yy, .8), p + f + bs * Vector3(ex + 1.1, yy + 3.3, .8), .1, iron)
-			yy += 3.3
-	elif extra < .55:       # bay window
-		m.prism(p + f + bs * Vector3(-w * .2, 3.8, .1), Mesher.ngon(6, 1.5), h - 5.0, trim, 3, .3, col(ROOF))
-	elif extra < .72:       # balconies
-		var yy := 4.4
-		while yy < h - 2: d.box(p + f + bs * Vector3(w * .18, yy, .6), ax.call(Vector3(w * .4, .9, 1.1)), trim); yy += 3.3
+			d.slab(g, Vector3(ex - 1.3, yy, .0), Vector3(ex + 1.3, yy + .09, 1.0), iron); d.slab(g, Vector3(ex - 1.3, yy + .85, .94), Vector3(ex + 1.3, yy + .92, 1.0), iron)
+			for i in 6: d.slab(g, Vector3(ex - 1.3 + i * .51, yy, .95), Vector3(ex - 1.26 + i * .51, yy + .9, .99), iron)
+			if yy + fl < h - 2.5: d.beam(g * Vector3(ex - 1.1, yy, .7), g * Vector3(ex + 1.1, yy + fl, .7), .09, iron); d.beam(g * Vector3(ex - 1.1, yy, .4), g * Vector3(ex + 1.1, yy + fl, .4), .09, iron)
+			yy += fl
+	elif extra < .55 and top != 3:       # bay window
+		m.prism(g * Vector3(ex, y0, -.1), Mesher.ngon(6, 1.5), h - y0 - 1.0, trim, 3, .3, col(ROOF)); m.prism(g * Vector3(ex, y0 - .7, -.1), Mesher.ngon(6, .7), .7, trim, -1, 0, trim, 2.2)
+	elif extra < .72:       # window boxes
+		var yy := y0
+		while yy < h - 2:
+			for i in cols: d.slab(g, Vector3(-w * .5 + (i + .5) * pitch - .55, yy + fl * .14, .0), Vector3(-w * .5 + (i + .5) * pitch + .55, yy + fl * .22, .32), trim); d.put("bush", g * Vector3(-w * .5 + (i + .5) * pitch, yy + fl * .20, .16), i * 40, .24)
+			yy += fl
+
+
+## Front steps and a door in a stone surround, wide enough to take the place of the window behind it.
+func _stoop(d: Mesher, g: Transform3D, w: float, trim: Color) -> void:
+	var k := col(pick(["2f6f6a", "8f2f2f", "3a5f9a", "4a3b33", "d9a441", "5f3f6f", "3f6f4a", "c8602f"])); var hw := w * .5; var y := .66
+	d.slab(g, Vector3(-hw, 0, .0), Vector3(hw, 3.4, .10), trim.darkened(.10))
+	for i in 3: d.slab(g, Vector3(-.95, 0, .1), Vector3(.95, .22 * (i + 1), 1.35 - i * .4), col("cfc6b8"))
+	for s: float in [-1.0, 1.0]: d.slab(g, Vector3(s * .78 - .12, y, .08), Vector3(s * .78 + .12, 3.02, .26), trim); d.slab(g, Vector3(s * 1.02 - .06, 0, .1), Vector3(s * 1.02 + .06, .95, 1.4), trim.darkened(.2))
+	d.slab(g, Vector3(-1.05, 3.0, .08), Vector3(1.05, 3.22, .55), trim); d.slab(g, Vector3(-.62, y, .1), Vector3(.62, 2.72, .16), k); d.slab(g, Vector3(-.62, 2.76, .1), Vector3(.62, 2.98, .14), col("a6dce8", Mesher.SHOP))
+	if rng.randf() < .5:
+		for i in 4: d.slab(g, Vector3((i % 2) * .54 - .46, y + .18 + (i / 2) * .95, .15), Vector3((i % 2) * .54 - .08, y + .92 + (i / 2) * .95, .18), k.lightened(.13))
+	else: d.slab(g, Vector3(-.4, y + 1.05, .15), Vector3(.4, y + 1.85, .18), col("a6dce8", Mesher.SHOP)); d.slab(g, Vector3(-.4, y + .15, .15), Vector3(.4, y + .85, .18), k.lightened(.13))
+	d.slab(g, Vector3(.44, y + .9, .15), Vector3(.52, y + 1.05, .24), col("f0c060")); sg.near.line(str(100 + rng.randi() % 880), "staatliches", Signs.at(g, 0, 2.80, .15), .13, Glyphs.Coat.new("26202f", "26202f", .0)); sg.near.lines.pop_back()
 
 
 ## Mid-size buildings with a job to do: each one gets a name and a sign.
 func midrise(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, faces: String) -> String:
-	var kind := rng.randi() % 9; var k: String = pick(STONE + BRICKS); var c := col(k); var s := rng.randf(); var nm := ""
-	var out := Vector3.BACK if "s" in faces else Vector3.FORWARD
-	var yaw := 0.0 if "s" in faces else 180.0
+	var kind: int = sg.choose("midrise", range(11)); var k: String = pick(STONE + BRICKS); var c := col(k); var s := rng.randf(); var nm := ""
+	var main := faces[0]; var out := Vector3.BACK if "s" in faces else Vector3.FORWARD
+	var yaw := 0.0 if "s" in faces else 180.0; var lift := Fronts.top(4.2); var shops := true; var roof := col(ROOF); var g := side(p, w, dd, main)
+	var corner := Signs.at(g, w * .5 - 1.3 if rng.randf() < .5 else -w * .5 + 1.3, 0)
 	match kind:
-		0, 1:   # hotel with a blade sign
-			nm = names.hotel()
-			m.box(p, Vector3(w, h, dd), c, 3, s, col(ROOF), true); m.box(p + Vector3(0, h, 0), Vector3(w + 1, 1.2, dd + 1), c.lightened(.15), -1, 0, col(ROOF))
-			blade(d, nm.replace("HOTEL ", "").replace("THE ", ""), p + out * dd * .5 + Vector3(w * .32, h * .62, 0), out, pick(["8f2f3f", "2a2f5a", "2f5f5a"]), pick(["ffe07a", "ff9ac0", "9af0e0"]), 1.5)
-			rooftop(m, d, p + Vector3(0, h + 1.2, 0), w, dd)
+		0, 1:   # hotel: a tall blade, or its name along the roof
+			nm = names.hotel(); h = maxf(h, 19.0)
+			var ps: String = pick(["moon", "crown", "star", "key", "gull", "sun", "cat", "heart", "owl", "anchor"]); m.box(p, Vector3(w, h, dd), c, 3 if kind == 0 else 0, s, roof, true, lift); m.box(p + Vector3(0, h, 0), Vector3(w + 1, 1.2, dd + 1), c.lightened(.15), -1, 0, roof)
+			if kind == 0: var tall := clampf(h - 10.0, 9.0, 24.0); sg.blade(Names.short(nm) if rng.randf() < .8 else "HOTEL", ps, corner * Vector3(0, 8.6 + tall * .5, 0), out, tall); rooftop(m, d, p + Vector3(0, h + 1.2, 0), w, dd, yaw)
+			else: sg.roof(nm, ps, p + out * (dd * .5 - 1.6) + Vector3(0, h + 1.2, 0), yaw, w * .94)
 		2:      # offices with a company roof sign
-			nm = names.firm(); h *= .8
-			m.box(p, Vector3(w, h, dd), col(pick(GLASSY)), 5, s, col(ROOF), true); roof_sign(m, nm, p + out * dd * .4 + Vector3(0, h, 0), yaw, w * .92, pick(["ffe07a", "ff7f6a", "9af0e0", "fffdf4"]))
-			m.box(p + Vector3(-w * .2, h, 0), Vector3(6, 3, 5), col("b9ad9c"), -1, 0, col(ROOF))
+			nm = names.firm(); h = maxf(h * .8, 15.0)
+			m.box(p, Vector3(w, h, dd), col(pick(GLASSY)), 5, s, roof, true, lift); sg.roof(nm, pick(["atom", "bolt", "envelope", "plane", "gem", "wrench", "leaf", "ring", "rocket", "book", "drop", "eye"]), p + out * (dd * .5 - 1.6) + Vector3(0, h, 0), yaw, w * .92)
+			m.box(p + Vector3(-w * .2, h, 0), Vector3(6, 3, 5), col("b9ad9c"), -1, 0, roof)
 		3:      # parking garage
-			nm = names.shop() + " Parking"
+			var t := names.shop("garage"); nm = t["name"]; shops = false
 			var n := maxi(int(h * .5 / 3.4), 3)
 			for i in n + 1:
 				m.box(p + Vector3(0, i * 3.4 + (.0 if i == 0 else -.5), 0), Vector3(w, 1.3, dd), c.lightened(.1), -1, 0, col("6a6480"))
-				if i < n: m.box(p + Vector3(0, i * 3.4 + .8, 0), Vector3(w - 1.2, 2.2, dd - 1.2), col("3f3a55"))
+				if i < n:
+					m.box(p + Vector3(0, i * 3.4 + .8, 0), Vector3(w - 1.2, 2.2, dd - 1.2), col("3f3a55"))
+					for q in 5: d.slab(g, Vector3(lerpf(-w * .5, w * .5, q / 4.0) - .25 + (.25 if q == 0 else -.25 if q == 4 else 0.0), i * 3.4 + .8, -.5), Vector3(lerpf(-w * .5, w * .5, q / 4.0) + .25 + (.25 if q == 0 else -.25 if q == 4 else 0.0), i * 3.4 + 2.95, -.02), c)
 			m.solids.append([Transform3D(Basis(), p + Vector3(0, n * 1.7 + .4, 0)), Vector3(w, n * 3.4 + .8, dd)])
-			blade(d, "PARK", p + out * dd * .5 + Vector3(-w * .3, n * 3.0, 0), out, "3a5f9a", "fff3dc", 1.6); h = n * 3.4
-		4:      # apartments with balconies
-			nm = names.tower() 
-			m.box(p, Vector3(w * .94, h, dd * .94), c, 0, s, col(ROOF), true); var yy := 4.8
-			while yy < h - 1:
-				for sx in 3: d.box(p + out * dd * .47 + Vector3((sx - 1) * w * .3, yy, 0) + out * .6, Vector3(w * .2, 1.0, 1.2), c.lightened(.18))
-				yy += 3.6
-			text(nm, p + out * (dd * .47 + .15) + Vector3(0, 5.0, 0), yaw, 1.1, Color("fff3c0"), Color("26202f"), 120.0, w * .8); rooftop(m, d, p + Vector3(0, h, 0), w * .94, dd * .94)
+			h = n * 3.4 + .8; t["lead"] = ""; t["main"] = nm; sg.shop(Signs.at(g, 0, 3.55, .02), minf(w * .62, 13), 1.75, t, pick(["checker", "lightbox", "arrow", "plank", "neon", "tiles" if nm.length() < 11 else "channel"]))
+			var tall := clampf(h - 7.0, 8.0, 14.0); sg.blade("PARK", "car", corner * Vector3(0, 7.4 + tall * .5, 0), out, tall)
+			for q: float in [-.27, .27]: d.slab(g, Vector3(q * w - 2.3, .05, -.58), Vector3(q * w + 2.3, 2.75, -.05), col("2a2438")); d.slab(g, Vector3(q * w - 2.3, 2.45, -.05), Vector3(q * w + 2.3, 2.70, .06), col("ffd35c")); sg.centre(sg.near, "IN" if q < 0 else "OUT", "staatliches", Signs.at(g, q * w, 2.575, .08), .18, Glyphs.Coat.new("26202f", "26202f", .0))
+		4:      # apartments with balconies on every window bay
+			nm = names.tower(); w *= .94; dd *= .94; g = side(p, w, dd, main); h = maxf(h, 14.0)
+			m.box(p, Vector3(w, h, dd), c, 0, s, roof, true, lift); var cols := maxi(roundi(w / 3.2), 1); var fl := (h - lift) / maxf(floorf((h - lift) / 3.6 + .35), 1.0); var yy := lift; var stagger := rng.randf() < .5; var i := 0
+			while yy < h - 2:
+				for q in cols:
+					if q % 2 == (i % 2 if stagger else 0): var x := -w * .5 + (q + .5) * w / cols; d.slab(g, Vector3(x - 1.25, yy + .06, .0), Vector3(x + 1.25, yy + .24, 1.3), c.lightened(.2)); d.slab(g, Vector3(x - 1.25, yy + .24, 1.22), Vector3(x + 1.25, yy + 1.0, 1.3), c.lightened(.1))
+				yy += fl; i += 1
+			rooftop(m, d, p + Vector3(0, h, 0), w, dd, yaw)
 		5:      # printing works: saw-tooth roof and a chimney
-			nm = names.firm(); h = minf(h, 22)
-			m.box(p, Vector3(w, h, dd), col(pick(BRICKS)), 4, s, col(ROOF), true)
+			nm = names.firm(); h = clampf(h, 15.0, 22.0)
+			m.box(p, Vector3(w, h, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 3.6, dd), c, 4, s, roof, false, lift)
 			for t in 3: m.gable(p + Vector3(0, h, -dd * .33 + t * dd * .33), Vector3(w, 3.4, dd * .33), col("8fa4ac"), c)
-			m.prism(p + Vector3(w * .38, h, -dd * .3), Mesher.ngon(8, 1.4), 15, col("a94f3e"), -1, 0, col(DARKC), .8); text(nm, p + out * (dd * .5 + .15) + Vector3(0, h - 2.4, 0), yaw, 2.4, Color("fff3dc"), Color("26202f"), 240.0, w * .9)
-		6:      # stepped corner block with a painted billboard wall
-			nm = names.tower()
-			m.box(p, Vector3(w, h * .6, dd), c, 0, s, col("8fb06a"), true); m.box(p + Vector3(w * .12, h * .6, 0), Vector3(w * .7, h * .4, dd * .7), c.lightened(.1), 0, s, col(ROOF), true)
-			billboard(m, p + Vector3(-w * .1, h * .6, dd * .36) if yaw == 0 else p + Vector3(w * .1, h * .6, -dd * .36), yaw, minf(w * .6, 11))
+			m.prism(p + Vector3(w * .38, h, -dd * .3), Mesher.ngon(8, 1.4), 15, col("a94f3e"), -1, 0, col(DARKC), .8); _wall_name(Signs.at(g, 0, h - 1.9, .02), w - 1.0, 3.0, nm)
+		6:      # stepped corner block with a billboard on the terrace
+			nm = names.tower(); h = maxf(h, 20.0)
+			m.box(p, Vector3(w, h * .6, dd), c, 0, s, col("8fb06a"), true, lift); m.box(p + Vector3(w * .12, h * .6, 0), Vector3(w * .7, h * .4, dd * .7), c.lightened(.1), 0, s, roof, true)
+			sg.billboard(names.ad(), Signs.at(g, -w * .14, h * .6, -1.4).origin, yaw, minf(w * .62, 12))
+			for i in 3: d.put("bush", Signs.at(g, w * (.26 + i * .09), h * .6, -1.0).origin, i * 50, 1.1)
 		7:      # round-cornered moderne block
 			nm = names.firm()
-			var cut := minf(w, dd) * .28
-			m.box(p, Vector3(w, 5.6, dd), c.lightened(.1), -1, 0, col(ROOF), true); m.prism(p + Vector3(0, 5.6, 0), Mesher.chamfer(w, dd, cut), h - 5.6, c, 5, s, col(ROOF), 1.0, true); m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, cut), 1.4, c.lightened(.2), -1, 0, col(ROOF), 1.03)
-			m.box(p + out * (dd * .5 - .4), Vector3(2.4, h + 9, 2.4), c.lightened(.2)); blade(d, nm.get_slice(" ", 0).left(9), p + out * (dd * .5 + .4) + Vector3(0, h * .75, 0), out, DARKC, pick(["ffe07a", "9af0e0", "ff9a5a"]), 1.7)
+			var cut := minf(w, dd) * .28; h = maxf(h, 17.0)
+			m.box(p, Vector3(w, 6.1, dd), c.lightened(.1), -1, 0, roof, true); m.prism(p + Vector3(0, 6.1, 0), Mesher.chamfer(w, dd, cut), h - 6.1, c, 5, s, roof, 1.0, true); m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, cut), 1.4, c.lightened(.2), -1, 0, roof, 1.03)
+			m.box(p + out * (dd * .5 - 1.0), Vector3(2.4, h + 7, 1.9), c.lightened(.2)); var tall := clampf(h - 4.0, 10.0, 22.0); sg.blade(Names.short(nm), pick(["bolt", "atom", "spark", "star", "eye", "sun"]), g * Vector3(0, 7.6 + tall * .5, -.05), out, tall)
 		8:      # little tower block
 			# shops need a wall behind them, and towers come in every shape
 			m.box(p, Vector3(w, 7.4, dd), c, -1, 0, col("b9c49a"), true); nm = tower(m, d, p + Vector3(0, 7.4, 0), w * .92, dd * .92, maxf(h * 1.25, 44) - 7.4)
-			text(nm, p + out * (dd * .5 + .4) + Vector3(0, 6.2, 0), yaw, 1.2, Color("fff3c0"), Color("26202f"), 120.0, w * .8)
-	var snug := .94 if kind == 4 else 1.0
-	fronts(d, p, w * snug, dd * snug, 4.2, faces, kind != 3)
+		9:      # a blank wall is a gift to a painter
+			nm = names.tower(); h = clampf(h, 17.0, 30.0)
+			m.box(p, Vector3(w, h, dd), c, 3, s, roof, true, lift); sg.mural(Signs.at(g, 0, lift + .3, .03), w - 1.2, h - lift - 1.2, names.motto(), [pick(["guitar", "note", "vinyl", "rocket"]), pick(["heart", "sun", "eye", "star"]), pick(["flower", "gull", "cat", "fish", "leaf"])]); rooftop(m, d, p + Vector3(0, h, 0), w, dd, yaw)
+			for i in 3: d.beam(g * Vector3((i - 1) * w * .3, h + .1, .1), g * Vector3((i - 1) * w * .3, h + .5, 1.6), .08, col(DARKC)); d.slab(g, Vector3((i - 1) * w * .3 - .3, h + .36, 1.5), Vector3((i - 1) * w * .3 + .3, h + .56, 1.9), col("ffe7a0", Mesher.GLOW))
+		10:     # a department store: glass corner, its name across the front
+			nm = names.firm(); h = clampf(h, 16.0, 26.0)
+			m.box(p, Vector3(w, h, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 4.4, dd), c, [4, 2, 0][rng.randi() % 3], s, roof, false, lift); m.box(p + Vector3(0, h, 0), Vector3(w + .8, .9, dd + .8), c.lightened(.16), -1, 0, roof)
+			_wall_name(Signs.at(g, 0, h - 2.2, .02), w - 1.2, 3.4, nm); rooftop(m, d, p + Vector3(0, h + .9, 0), w, dd, yaw)
+			for i in 4: var x := lerpf(-w * .42, w * .42, i / 3.0); d.beam(g * Vector3(x, h + .6, .2), g * Vector3(x, h + 5.0, .9), .10, col("f7eeda")); d.plate(Signs.at(g, x + .75, h + 3.9, .8), Signs.shape("flag", 1.4, .8), .0, .03, col(["d9483b", "2f8f8a", "ffd35c", "3a5f9a"][i]), col(DARKC), true)
+	if shops: fronts(d, p, w, dd, 4.2, faces, true, [nm] if w > 13.0 else []); fr.yard(d, side(p, w, dd, "n" if "s" in faces else "s"), w)
 	return nm
+
+
+## A firm's name along the top of its wall: painted, boxed, or in solid letters with a badge.
+func _wall_name(f: Transform3D, w: float, h: float, nm: String) -> void:
+	var p: Array = Signs.PAINT[sg.choose("wallpaint", range(Signs.PAINT.size()))]; var font: String = sg.choose("wallfont", ["alfa-slab-one", "rye", "limelight", "bowlby", "staatliches", "luckiest-guy", "holtwood-one-sc", "righteous", "ultra", "lobster", "black-ops-one", "sancreek", "abril-fatface", "chango", "bungee", "racing-sans-one"].filter(func(q: String) -> bool: return q != "bowlby")); var kind := rng.randi() % 4; var s := {"name": nm, "lead": "", "main": nm}
+	var ic: String = pick(["atom", "bolt", "star", "wrench", "gem", "anchor", "book", "leaf", "crown", "owl", "ring", "sun"]); var i := h * .8; var fill := "fff3dc"; var K := func(x: String) -> Color: return col(x, Mesher.LIT)
+	match kind:
+		0: sg.m.slab(f, Vector3(-w * .5, -h * .5, .0), Vector3(w * .5, h * .5, .05), K.call(p[2])); sg.m.edge(f, Signs.shape("", w, h), .12, .08, .06, K.call(p[3]))
+		1: sg.m.plate(f, Signs.shape("round", w, h), .0, .3, K.call(p[0]), K.call(p[2])); sg.m.edge(f, Signs.shape("round", w, h), .10, .10, .32, col(p[3], Mesher.GLOW)); fill = p[1]
+		2: sg.m.slab(f, Vector3(-w * .5, -h * .5, .0), Vector3(w * .5, h * .5, .04), K.call(p[0])); fill = p[1]
+		3: sg.m.slab(f, Vector3(-w * .5, -h * .30, .0), Vector3(w * .5, h * .30, .06), K.call(p[2])); sg.m.slab(f, Vector3(-w * .5, -h * .42, .0), Vector3(w * .5, -h * .34, .1), K.call(p[3])); sg.m.slab(f, Vector3(-w * .5, h * .34, .0), Vector3(w * .5, h * .42, .1), K.call(p[3]))
+	var z := .33 if kind == 1 else .08; sg.m.plate(Signs.at(f, -w * .5 + i * .72, 0, z - .03), Signs.shape(["disc", "shield", "hex", "burst"][rng.randi() % 4], i, i), .0, .12, K.call(p[3]), K.call(p[2])); sg.pic(sg.far, ic, Signs.at(f, -w * .5 + i * .72, 0, z + .12), i * .62, p[0] if absf(Signs.light(p[0]) - Signs.light(p[3])) > .15 else p[2], p[2], .9)
+	sg.title(sg.far, s, font, Signs.at(f, i * .62, 0, z), w - i * 1.5 - .8, h * (.62 if kind != 3 else .44), sg.inkfor(font, fill, p[2], p[3], ["block", "drop", "fade", "shine", "inline"][rng.randi() % 5] if kind != 2 else "worn", .9, .0 if kind == 2 else .10)); sg.log.append([nm, "wall %d" % kind, font, p[0], ic])
+
+
+## Plain lettering in the house comic face, for small notices.
+func text(t: String, p: Vector3, yaw: float, size: float, k := Color("fff3c0"), outline := Color("26202f"), far := 0.0, max_w := 0.0) -> void:
+	sg.plain(t, "bangers", p, yaw, size * .74, k.to_html(false), outline.to_html(false), max_w, 0.0, "", far >= 200.0 or size > 2.0)

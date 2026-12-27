@@ -124,11 +124,43 @@ func _economy() -> void:
 var main: Main
 func _city() -> void:
 	main = Main.new(); main.set_meta("bare", true); add_child(main); await main.assemble(func(_p: float) -> void: pass)
-	var ar: Arch = main.world.city.ar; var seen := {}
-	for l: Label3D in main.world.city.find_children("*", "Label3D", true, false): seen[l.text] = seen.get(l.text, 0) + 1
-	print("  %d towers, no two alike; %d signs, %d different texts" % [ar.made.size(), ar.signs, seen.size()])
-	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", seen.size() > 400)
+	var city := main.world.city; var ar := city.ar; var lines: Array = ar.written + main.world.town.ar.written + main.world.wilds._tx.written; var logs: Array = ar.sg.log + main.world.town.ar.sg.log
+	city.attend(main.hero.global_position); city.set_process(false); var empty := 0; var fronts := 0
+	for b: Vector2i in city.todo:
+		var d := Mesher.new(); ar.begin(d, d); ar.sg.tally = {}
+		for j: Array in city.todo[b]:
+			var n := d.v.size(); ar.fr.draw(d, j); fronts += 1
+			if d.v.size() == n: empty += 1
+		lines.append_array(ar.sg.near.lines); lines.append_array(ar.sg.far.lines)
+	var names := {}; var looks := {}; var shops := 0; var lost := {}; var texts := {}
+	for l: Array in logs:
+		if l[3] is int: shops += 1; names[l[0]] = true; looks[[l[1], l[2], l[3]]] = true
+	for l: Array in lines:
+		texts[l[0]] = true
+		for ch in Glyphs.say(l[0], l[1]):
+			if ch != " " and not (Glyphs.face(l[1])["g"] as Dictionary).has(ch): lost["%s in %s" % [ch, l[1]]] = l[0]
+	print("  %d towers, no two alike; %d shops, %d looks, %d names; %d lines of lettering, %d different; %d fronts" % [ar.made.size(), shops, looks.size(), names.size(), lines.size(), texts.size(), fronts])
+	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", texts.size() > 2500); eq("fronts with nothing in them", empty, 0)
+	eq("no two shops share a sign", looks.size(), shops); eq("no two shops share a name", names.size(), shops); ok("every letter can be painted %s" % [lost], lost.is_empty())
+	# a street looks the same after you have been away
+	var was := _count(city); for b: Vector2i in city.live.keys(): (city.live[b] as Node).free(); city.live.erase(b)
+	city.attend(main.hero.global_position); eq("the same street again", _count(city), was); ok("and there is something in it", was[1] > 10000); city.set_process(true)
+	# traffic lights
+	var both := 0; var each := [0, 0]
+	for i in 180:
+		var p := Vector3(44, 0, 44 + 88 * (i % 3)); var a := Traffic.light(i * .1, p, true); var b := Traffic.light(i * .1, p, false); both += int(a > 0 and b > 0); each[0] += int(a == 2); each[1] += int(b == 2)
+	eq("never green both ways", both, 0); ok("everybody gets a turn", each[0] > 40 and each[1] > 40)
+	var car := Game.traffic.add_car("sedan", Vector3(46.3, 0, 58), 0.0); car.speed = 8.0; Game.traffic.clock = 0.0; var stops := {}
+	for i in 36: Game.traffic.clock = i * .5; stops[[Traffic.light(i * .5, Vector3(44, 0, 44), true) < 2, Game.traffic.held(car)]] = true
+	eq("cars wait at red and go on green", stops.keys().filter(func(q: Array) -> bool: return q[0] != q[1]).size(), 0); car.queue_free(); Game.traffic.cars.erase(car)
 	ok("Tamarack is a long way off", Plan.TOWN.distance_to(Vector3.ZERO) > 5000)
+
+
+func _count(city: City) -> Array:
+	var n := [city.live.size(), 0]
+	for b: Vector2i in city.live:
+		for m: MeshInstance3D in (city.live[b] as Node).find_children("*", "MeshInstance3D", true, false): n[1] += (m.mesh as ArrayMesh).surface_get_array_len(0) if m.mesh.get_surface_count() > 0 else 0
+	return n
 
 
 ## A crook nobody can reach comes out by themselves, and flying off ends the call.

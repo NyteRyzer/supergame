@@ -6,8 +6,13 @@ const PAVE := 0.9
 const BRICK := 0.75
 const FACADE := 0.65
 const GLASS := 0.5
+const SHOP := 0.43             # shop windows: lit evenly from inside after dark
 const TINT := 0.35
+const LIT := 0.275             # sign boards and awnings: painted by day, lamp-lit by night
 const GLOW := 0.2
+
+## Window spacing of each facade style, across and up, as drawn by world.gdshader.
+const CELL := [Vector2(3.2, 3.6), Vector2(2.4, 3.8), Vector2(2.6, 3.7), Vector2(2.9, 3.3), Vector2(5.2, 5.0), Vector2(9.0, 3.6)]
 
 static var _props := {}
 static var _mat: ShaderMaterial
@@ -60,33 +65,91 @@ static func prop_node(nm: String, tint := Color.WHITE) -> MeshInstance3D:
 
 func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, nn: Vector3, k: Color, u0 := Vector2.ZERO, u1 := Vector2.ZERO, s := Vector2.ZERO) -> void:
 	# a b d e counter-clockwise seen from outside: a bottom-left, b bottom-right, d top-right, e top-left
-	var i := v.size()
-	v.append(a); v.append(b); v.append(d); v.append(e)
-	n.append(nn); n.append(nn); n.append(nn); n.append(nn)
-	c.append(k); c.append(k); c.append(k); c.append(k)
-	uv.append(u0); uv.append(Vector2(u1.x, u0.y)); uv.append(u1); uv.append(Vector2(u0.x, u1.y))
-	uv2.append(s); uv2.append(s); uv2.append(s); uv2.append(s)
-	ix.append(i); ix.append(i + 2); ix.append(i + 1); ix.append(i); ix.append(i + 3); ix.append(i + 2)
+	var i := v.size(); var x := ix.size(); var z := i + 4
+	v.resize(z); n.resize(z); c.resize(z); uv.resize(z); uv2.resize(z); ix.resize(x + 6)     # new places are zero
+	v[i] = a; v[i + 1] = b; v[i + 2] = d; v[i + 3] = e
+	n[i] = nn; n[i + 1] = nn; n[i + 2] = nn; n[i + 3] = nn
+	c[i] = k; c[i + 1] = k; c[i + 2] = k; c[i + 3] = k
+	if k.a > .6 and k.a < .8: uv[i] = u0; uv[i + 1] = Vector2(u1.x, u0.y); uv[i + 2] = u1; uv[i + 3] = Vector2(u0.x, u1.y); uv2[i] = s; uv2[i + 1] = s; uv2[i + 2] = s; uv2[i + 3] = s
+	ix[x] = i; ix[x + 1] = i + 2; ix[x + 2] = i + 1; ix[x + 3] = i; ix[x + 4] = i + 3; ix[x + 5] = i + 2
 
 
-## Axis-aligned box from its base centre. style >= 0 draws windows on the walls.
-func box(p: Vector3, s: Vector3, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0), solid := false) -> void:
+## Facade coordinates across a wall w metres wide, so it holds a whole number of windows with none cut at a corner.
+static func _across(w: float, style: int) -> float:
+	if style < 0: return w
+	var cw: float = CELL[style].x; var k := roundf(w / cw)
+	if k < 1.0 and w > cw * (.45 if style == 5 else .62): k = 1.0
+	return k * cw
+
+
+## Facade height at y of a wall h metres tall whose windows start lift metres up: whole floors between there and the top.
+static func _up(y: float, h: float, lift: float, style: int) -> float:
+	if style < 0: return y
+	var ch: float = CELL[style].y; var room := maxf(h - lift, .1)
+	return (y - lift) * maxf(floorf(room / ch + .35), 1.0) * ch / room
+
+
+## Axis-aligned box from its base centre. style >= 0 draws windows on the walls, from lift metres up.
+func box(p: Vector3, s: Vector3, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0), solid := false, lift := 0.0) -> void:
 	var x0 := p.x - s.x * .5; var x1 := p.x + s.x * .5
 	var y0 := p.y; var y1 := p.y + s.y
 	var z0 := p.z - s.z * .5; var z1 := p.z + s.z * .5
 	var w := k
 	if style >= 0: w.a = FACADE
 	var ss := Vector2(style, seed_)
-	# windows are centred on each wall
-	var ux := s.x * .5; var uz := s.z * .5
-	quad(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1), Vector3.BACK, w, Vector2(-ux, y0), Vector2(ux, y1), ss)
-	quad(Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3.FORWARD, w, Vector2(-ux, y0), Vector2(ux, y1), ss)
-	quad(Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3.RIGHT, w, Vector2(-uz, y0), Vector2(uz, y1), ss)
-	quad(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3.LEFT, w, Vector2(-uz, y0), Vector2(uz, y1), ss)
+	var ux := _across(s.x, style); var uz := _across(s.z, style); var j: float = 40.0 * CELL[maxi(style, 0)].x; var v0 := _up(0, s.y, lift, style); var v1 := _up(s.y, s.y, lift, style)
+	quad(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1), Vector3.BACK, w, Vector2(0, v0), Vector2(ux, v1), ss)
+	quad(Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3.FORWARD, w, Vector2(j, v0), Vector2(j + ux, v1), ss)
+	quad(Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3.RIGHT, w, Vector2(j * 2, v0), Vector2(j * 2 + uz, v1), ss)
+	quad(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3.LEFT, w, Vector2(j * 3, v0), Vector2(j * 3 + uz, v1), ss)
 	var r := roof if roof.a > 0.0 else k
 	quad(Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3.UP, r)
 	if solid:
 		solids.append([Transform3D(Basis(), p + Vector3(0, s.y * .5, 0)), s])
+
+
+## A block between two corners of a frame (x along a wall, y up, z out of it), left open at the back.
+func slab(f: Transform3D, a: Vector3, b: Vector3, k: Color, front := Color(0, 0, 0, 0)) -> void:
+	var o := f.basis; var fr := front if front.a > 0.0 else k
+	var a0 := f * Vector3(a.x, a.y, b.z); var b0 := f * Vector3(b.x, a.y, b.z); var d0 := f * Vector3(b.x, b.y, b.z); var e0 := f * Vector3(a.x, b.y, b.z)
+	quad(a0, b0, d0, e0, o.z, fr)
+	if b.z - a.z < .035: return        # too thin to show an edge
+	var back_ := o.z * (a.z - b.z); var a1 := a0 + back_; var b1 := b0 + back_; var d1 := d0 + back_; var e1 := e0 + back_
+	quad(b0, b1, d1, d0, o.x, k); quad(a1, a0, e0, e1, -o.x, k); quad(e0, d0, d1, e1, o.y, k)
+	if a.y > .02: quad(a1, b1, b0, a0, -o.y, k)      # nobody sees the foot of a thing that stands on the ground
+
+
+## A flat board cut to any outline (counter-clockwise, y up) standing out of a frame from z0 to z1. both paints the back too.
+func plate(f: Transform3D, pts: PackedVector2Array, z0: float, z1: float, k: Color, side: Color, both := false) -> void:
+	var t := Geometry2D.triangulate_polygon(pts)
+	for q in (2 if both else 1):
+		var i0 := v.size(); var nn := f.basis.z.normalized() * (1.0 if q == 0 else -1.0); var z := z1 if q == 0 else z0
+		for p in pts: v.append(f * Vector3(p.x, p.y, z)); n.append(nn); c.append(k); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
+		for i in range(0, t.size(), 3):
+			var turn := (pts[t[i + 1]] - pts[t[i]]).cross(pts[t[i + 2]] - pts[t[i]]) > 0.0
+			var b := t[i + 1]; var d := t[i + 2]
+			if turn == (q == 0): b = t[i + 2]; d = t[i + 1]
+			ix.append(i0 + t[i]); ix.append(i0 + b); ix.append(i0 + d)
+	for i in pts.size():
+		var a := pts[i]; var b := pts[(i + 1) % pts.size()]; var e := b - a
+		quad(f * Vector3(a.x, a.y, z0), f * Vector3(b.x, b.y, z0), f * Vector3(b.x, b.y, z1), f * Vector3(a.x, a.y, z1), (f.basis * Vector3(e.y, -e.x, 0)).normalized(), side)
+
+
+## A flat line w wide just inside an outline: borders, gilt and neon tubes.
+func edge(f: Transform3D, pts: PackedVector2Array, inset: float, w: float, z: float, k: Color) -> void:
+	var a := inset_(pts, inset); var b := inset_(pts, inset + w); var nn := f.basis.z.normalized()
+	for i in pts.size():
+		var j := (i + 1) % pts.size()
+		quad(f * Vector3(a[i].x, a[i].y, z), f * Vector3(a[j].x, a[j].y, z), f * Vector3(b[j].x, b[j].y, z), f * Vector3(b[i].x, b[i].y, z), nn, k)
+
+
+static func inset_(pts: PackedVector2Array, by: float) -> PackedVector2Array:
+	var o := PackedVector2Array(); var k := pts.size()
+	for i in k:
+		var a := (pts[i] - pts[(i + k - 1) % k]).normalized(); var b := (pts[(i + 1) % k] - pts[i]).normalized()
+		var na := Vector2(-a.y, a.x); var nb := Vector2(-b.y, b.x); var m := na + nb
+		o.append(pts[i] + (m / maxf(m.length_squared() * .5, .35)) * by)
+	return o
 
 
 ## Underside, for things seen from below.
@@ -95,19 +158,18 @@ func under(p: Vector3, s: Vector2, k: Color) -> void:
 
 
 ## Prism over a convex polygon (counter-clockwise seen from above), with an optional narrower top.
-func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0), top := 1.0, solid := false) -> void:
+func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0), top := 1.0, solid := false, lift := 0.0) -> void:
 	var w := k
 	if style >= 0: w.a = FACADE
-	var ss := Vector2(style, seed_)
-	var run := 0.0
+	var ss := Vector2(style, seed_); var v0 := _up(0, h, lift, style); var v1 := _up(h, h, lift, style)
 	for i in pts.size():
 		var a := pts[i]; var b := pts[(i + 1) % pts.size()]
-		var l := a.distance_to(b)
+		var l := _across(a.distance_to(b), style)
 		var pa := p + Vector3(a.x, 0, a.y); var pb := p + Vector3(b.x, 0, b.y)
 		var qa := p + Vector3(a.x * top, h, a.y * top); var qb := p + Vector3(b.x * top, h, b.y * top)
 		var nn := (pb - pa).cross(qa - pa).normalized()
-		quad(pa, pb, qb, qa, nn, w, Vector2(run, p.y), Vector2(run + l, p.y + h), ss)
-		run += l
+		var j: float = i * 40.0 * CELL[maxi(style, 0)].x
+		quad(pa, pb, qb, qa, nn, w, Vector2(j, v0), Vector2(j + l, v1), ss)
 	if top > .02:
 		var r := roof if roof.a > 0.0 else k
 		var i0 := v.size()
@@ -146,22 +208,21 @@ func beam(a: Vector3, b: Vector3, w: float, k: Color) -> void:
 
 ## Vertical-sided shape over a polygon whose radius and turn change with height: rings of [y, scale, turn].
 func lathe(p: Vector3, pts: PackedVector2Array, rings: Array, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0)) -> void:
+	var tall: float = rings[-1][0] - rings[0][0]
 	for i in rings.size() - 1:
 		var r0: Array = rings[i]; var r1: Array = rings[i + 1]
 		var w := k
 		if style >= 0: w.a = FACADE
-		var run := 0.0
 		for j in pts.size():
 			var a := pts[j]; var b := pts[(j + 1) % pts.size()]
 			var a0 := (a * float(r0[1])).rotated(r0[2]); var b0 := (b * float(r0[1])).rotated(r0[2])
 			var a1 := (a * float(r1[1])).rotated(r1[2]); var b1 := (b * float(r1[1])).rotated(r1[2])
 			var pa := p + Vector3(a0.x, r0[0], a0.y); var pb := p + Vector3(b0.x, r0[0], b0.y)
 			var qa := p + Vector3(a1.x, r1[0], a1.y); var qb := p + Vector3(b1.x, r1[0], b1.y)
-			var l := a.distance_to(b)
+			var l := _across(a.distance_to(b), style)
 			var nn := (pb - pa).cross(qa - pa)
 			if nn.length() < .0001: nn = (pb - qa).cross(qb - qa)
-			quad(pa, pb, qb, qa, nn.normalized(), w, Vector2(run, p.y + r0[0]), Vector2(run + l, p.y + r1[0]), Vector2(style, seed_))
-			run += l
+			quad(pa, pb, qb, qa, nn.normalized(), w, Vector2(j * 40.0 * CELL[maxi(style, 0)].x, _up(float(r0[0]) - float(rings[0][0]), tall, 0, style)), Vector2(j * 40.0 * CELL[maxi(style, 0)].x + l, _up(float(r1[0]) - float(rings[0][0]), tall, 0, style)), Vector2(style, seed_))
 	var top: Array = rings[-1]
 	if top[1] > .02:
 		var i0 := v.size(); var rk := roof if roof.a > 0.0 else k

@@ -81,7 +81,7 @@ func step(dt: float) -> void:
 		if to.length() > .5: yaw = lerp_angle(yaw, ty, 1.0 - exp(-4.2 * dt))
 		if absf(wrapf(ty - yaw, -PI, PI)) > .3: want *= .55
 		if to.length() < 2.2 or to.dot(fwd()) < -1.0: way.pop_front()
-	if state == DRIVE and Game.traffic.blocked(self): want = 0.0
+	if state == DRIVE and (Game.traffic.held(self) or Game.traffic.blocked(self)): want = 0.0
 	speed = move_toward(speed, want, (7.0 if want > speed else 19.0) * dt)
 	var p := global_position + fwd() * speed * dt
 	p.y = Plan.ground(p.x, p.z)

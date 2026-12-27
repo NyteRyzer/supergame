@@ -6,6 +6,9 @@ const ROOF := "77708c"
 const GOLD := "f0bb45"
 const DARKC := "3b3550"
 
+const KIT_SIGN := [4.6, .75]      # height and distance out from the wall of the sign on the kit-built houses
+const KIT_SIGN2 := [4.2, .75]
+
 var scatter: Scatter
 var ar: Arch
 var towers: Array = []        # [name, position, height] of every named tower
@@ -18,6 +21,7 @@ var _train_t := 0.0
 func build(sc: Scatter, tick: Callable) -> void:
 	scatter = sc
 	ar = Arch.new(); ar.host = self; _rng = ar.rng
+	for q: Array in Tamarack.STREET: ar.names.used[q[1]] = true      # taken
 	_ground()
 	var n := 0; var all := (Plan.NX * 2 + 1.0) * (Plan.NZ * 2 + 1.0)
 	for i in range(-Plan.NX, Plan.NX + 1):
@@ -71,7 +75,7 @@ func _edge() -> void:
 
 ## The Halden River: stone embankments, five crossings, and one bridge worth a postcard.
 func _river() -> void:
-	var m := Mesher.new(); var ez := (Plan.NZ + .5) * Plan.PITCH + Plan.ROAD + 9
+	var m := Mesher.new(); ar.begin(m, m); var ez := (Plan.NZ + .5) * Plan.PITCH + Plan.ROAD + 9
 	var pave := Mesher.col("d2c8b8", Mesher.PAVE); var stone := Mesher.col("a8a0a0")
 	for s: float in [-1.0, 1.0]:
 		m.box(Vector3(440 + s * 34.5, -8, 0), Vector3(5, 8.15, ez * 2), stone, -1, 0, pave)
@@ -116,7 +120,8 @@ func _river() -> void:
 		for i in 24:
 			m.beam(pts[i], pts[i + 1], .7, red)
 			if i > 0: m.beam(pts[i], Vector3(pts[i].x, .5, 44 + s * 11.0), .16, red)
-	ar.text("HALDEN BRIDGE", Vector3(412.6, 23.5, 44), -90, 2.4, Color("c8402f"), Color("fff3dc"), 260.0); ar.text("HALDEN BRIDGE", Vector3(467.4, 23.5, 44), 90, 2.4, Color("c8402f"), Color("fff3dc"), 260.0)
+	for k: float in [-1.0, 1.0]: ar.sg.plain("HALDEN BRIDGE", "limelight", Vector3(440 + k * 27.36, 22.95, 44), k * 90.0, 1.9, "c8402f", "fff3dc", 18.0, .14, "7a2230")
+	ar.finish(self)
 	add_child(m.node()); add_child(m.body())
 
 
@@ -144,6 +149,7 @@ func _railway() -> void:
 
 
 func _process(dt: float) -> void:
+	if not todo.is_empty(): _stream()
 	for q: Array in spinners: (q[0] as Node3D).rotate_object_local(q[1], dt * q[2])
 	_train_t += dt * .022
 	_train.position = Vector3(lerpf(-860, 330, smoothstep(.04, .96, pingpong(_train_t, 1.0))), 9.75, 132)
@@ -155,6 +161,7 @@ func _block(b: Vector2i) -> void:
 	var kind := Plan.district(b)
 	var m := Mesher.new()        # always drawn
 	var d := Mesher.new()        # street-level detail, drawn up close
+	ar.begin(m, d); ar.fr.jobs = []
 	m.box(o, Vector3(Plan.SLAB * 2, Plan.CURB, Plan.SLAB * 2), Mesher.col("d2c8b8", Mesher.PAVE))
 	match kind:
 		"spire": _spire(m, d, o)
@@ -182,14 +189,82 @@ func _block(b: Vector2i) -> void:
 		"harborview": _towers(m, d, o, lerpf(185.0, 90.0, clampf(Vector2(b.x - 8, b.y + 1.5).length() / 3.5, 0, 1)), 2)
 		"midtown", "eastbank": _mixed(m, d, o, lerpf(62.0, 26.0, clampf((Vector2(b).length() - 3.0) / 4.0, 0, 1)) if kind == "midtown" else 24.0)
 		_: _homes(m, d, o, false)
-	_street(o, kind)
+	_street(o, kind); _corner(d, o, kind)
+	ar.finish(self)
 	add_child(m.node())
 	if not d.v.is_empty(): add_child(d.node(false, 260.0))
 	m.solids.append_array(d.solids)
 	add_child(m.body())
+	todo[b] = ar.fr.jobs; ar.fr.jobs = null
+
+
+# ------------------------------------------------------------------ shopfronts, put up as somebody comes near and taken down behind them
+const NEAR := 330.0             # they show from 260 m
+var todo := {}                  # block to the fronts in it
+var live := {}                  # block to the node holding them
+var _now: Variant = null        # the block being worked on
+var _job := 0
+var _dm: Mesher
+var _last := Vector3(0, -999, 0)
+
+
+func _missing(p: Vector3, r: float) -> Variant:
+	var best: Variant = null; var bd := r; var c := Vector2i(roundi(p.x / Plan.PITCH), roundi(p.z / Plan.PITCH)); var n := ceili(r / Plan.PITCH)
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			var b := c + Vector2i(i, j)
+			if live.has(b) or not todo.has(b) or (todo[b] as Array).is_empty(): continue
+			var q := p.distance_to(Plan.block_center(b))
+			if q < bd: bd = q; best = b
+	return best
+
+
+## One step of the work: a single front, or hanging up a finished block.
+func _step_on() -> void:
+	var jobs: Array = todo[_now]
+	if _job == 0: _dm = Mesher.new(); ar.begin(_dm, _dm); ar.sg.tally = {}
+	if _job < jobs.size(): ar.fr.draw(_dm, jobs[_job]); _job += 1; return
+	var n := Node3D.new(); n.add_child(_dm.node(false, 260.0)); var k := ar.written.size(); ar.finish(n); ar.written.resize(k); n.add_child(_dm.body()); add_child(n); live[_now] = n; _now = null; _dm = null
+
+
+## Everything within r metres of p, at once.
+func attend(p: Vector3, r := 175.0) -> void:
+	while _now != null: _step_on()
+	_now = _missing(p, r); _job = 0
+	while _now != null:
+		while _now != null: _step_on()
+		_now = _missing(p, r); _job = 0
+
+
+func _stream() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.y < -100.0: return
+	var p := cam.global_position
+	if p.distance_to(_last) > 90.0: attend(p)
+	_last = p; var t := Time.get_ticks_usec(); var budget := 3000
+	for b: Vector2i in live.keys():
+		if p.distance_to(Plan.block_center(b)) > NEAR + 90.0: (live[b] as Node).queue_free(); live.erase(b)
+	while Time.get_ticks_usec() - t < budget:
+		if _now == null:
+			_now = _missing(p, NEAR); _job = 0
+			if _now == null: return
+			if p.distance_to(Plan.block_center(_now)) < 200.0: budget = 6000
+		_step_on()
 
 
 # ------------------------------------------------------------------ street furniture
+## The two street names on a post at the corner, each plate running along the street it names.
+func _corner(d: Mesher, o: Vector3, kind: String) -> void:
+	if ar.fr.later(_corner, [o, kind]): return
+	var p := o + Vector3(34.7, Plan.CURB, -36.3); var k := Mesher.col(DARKC); var nm := Plan.corner(o + Vector3(43, 0, -43)).split(" & "); var c: String = {"homes": "2f6f4f", "studio": "2f6f4f", "terraces": "2f6f4f", "neon": "7a2a6f", "market": "7a2a6f", "harborview": "2f5f9a", "eastbank": "8f4a2f", "docks": "8f4a2f"}.get(kind, "26304f")
+	d.prism(p, Mesher.ngon(6, .06), 3.12, k); d.prism(p + Vector3(0, 3.72, 0), Mesher.ngon(6, .09), .12, Mesher.col(GOLD))
+	for i in 2:
+		var g := Transform3D(Basis(Vector3.UP, PI * .5 if i == 0 else 0.0), p + Vector3(0, 3.26 + i * .31, 0)); var t := nm[i] + (" Ave" if i == 0 and not " " in nm[i] else " St" if i == 1 and not nm[i].ends_with("Shore") else ""); var w := Glyphs.width(t, "staatliches") * .17 + .34
+		d.plate(g, Signs.shape("round", w, .30), -.02, .02, Mesher.col("fffdf4"), Mesher.col("fffdf4"), true)
+		for s in 2:
+			var h := g * Transform3D(Basis(Vector3.UP, s * PI), Vector3.ZERO); d.plate(h, Signs.shape("round", w - .05, .25), .01, .03, Mesher.col(c, Mesher.LIT), Mesher.col(c)); ar.sg.centre(ar.sg.near, t, "staatliches", Signs.at(h, 0, 0, .035), .17, Glyphs.Coat.new("fffdf4", c, .0, c, "", .9)); ar.sg.near.lines.pop_back()
+
+
 func _street(o: Vector3, kind: String) -> void:
 	var leafy := kind in ["homes", "studio", "quad", "campus", "park", "memorial", "terraces"]
 	for side in 4:
@@ -220,33 +295,29 @@ func _towers(m: Mesher, d: Mesher, o: Vector3, h: float, _n: int) -> void:
 	if layout == 0:         # one giant in a plaza
 		var hh: float = h * _rng.randf_range(1.05, 1.3)
 		m.box(o + Vector3(0, y, 0), Vector3(63, .5, 63), Mesher.col("e6dcc8", Mesher.PAVE)); var p := o + Vector3(0, y + .5, 0)
-		m.box(p, Vector3(44, 8, 44), Mesher.col(ar.pick(Arch.STONE)), 0, .3, Mesher.col("8fb06a"), true); ar.fronts(d, p, 44, 44, 5)
-		var nm := ar.tower(m, d, p + Vector3(0, 8, 0), 36, 36, hh); _title(nm, p + Vector3(0, 6.6, 22.3), 36); towers.append([nm, o, hh])
+		m.box(p, Vector3(44, 8, 44), Mesher.col(ar.pick(Arch.STONE)), -1, .3, Mesher.col("8fb06a"), true)
+		var nm := ar.tower(m, d, p + Vector3(0, 8, 0), 36, 36, hh); ar.fronts(d, p, 44, 44, 5, "sewn", true, [nm, nm]); towers.append([nm, o, hh])
 		for i in 4: scatter.add(["tree_a", "tree_b"][i % 2], o + Vector3([-27, 27][i % 2], y + .5, [-27, 27][i / 2]), i * 40, 1.0)
 		var f := Mesher.ngon(12, 3.0); d.prism(o + Vector3(27, y + .5, 0), f, .6, Mesher.col("cfc6b8"), -1, 0, Mesher.col("5fb8c4")); d.prism(o + Vector3(-27, y + .5, 0), f, .6, Mesher.col("cfc6b8"), -1, 0, Mesher.col("5fb8c4"))
 	elif layout < 3:        # two towers on a shared podium
 		var ph := _rng.randf_range(9, 16); var pc: String = ar.pick(Arch.STONE)
-		m.box(o + Vector3(0, y, 0), Vector3(62, ph, 62), Mesher.col(pc), _rng.randi() % 3, .3, Mesher.col("b9c49a"), true)
-		ar.fronts(d, o + Vector3(0, y, 0), 62, 62)
+		m.box(o + Vector3(0, y, 0), Vector3(62, ph, 62), Mesher.col(pc), _rng.randi() % 3, .3, Mesher.col("b9c49a"), true, Fronts.top(4.2)); var nms := []
 		var big := _rng.randi() % 2; var swap := _rng.randf() < .5
 		for i in 2:
 			var s := -1.0 if i == 0 else 1.0; var hh: float = h * (_rng.randf_range(.9, 1.15) if i == big else _rng.randf_range(.45, .7)); var w := 32.0 if i == big else 24.0
 			var off := Vector3(s * 14.5, y + ph, _rng.randf_range(-9, 9))
 			if swap: off = Vector3(off.z, off.y, off.x)
 			var nm := ar.tower(m, d, o + off, w, w * _rng.randf_range(.9, 1.1), hh); towers.append([nm, o + off, hh])
-			_title(nm, o + Vector3(s * 14.5, y + ph - 1.8, 31.3), 26)
+			nms.append(nm)
+		ar.fronts(d, o + Vector3(0, y, 0), 62, 62, 4.2, "snew", true, nms)
 		for i in 5: d.put("bush", o + Vector3(_rng.randf_range(-26, 26), y + ph, (22 + _rng.randf() * 5) * [-1, 1][i % 2]), 0, 1.6)
 	else:                   # tower and three neighbours
 		for i in 4:
 			var sx: float = [-1.0, 1.0][i % 2]; var sz: float = [-1.0, 1.0][i / 2]; var w := 29.5
 			var p := o + Vector3(sx * 16.2, y, sz * 16.2); var f := ("s" if sz > 0 else "n") + ("e" if sx > 0 else "w")
 			if i == 0:
-				var hh: float = h * _rng.randf_range(.85, 1.1); m.box(p, Vector3(w, 7, w), Mesher.col(ar.pick(Arch.STONE)), -1, 0, Mesher.col("b9c49a"), true); var nm := ar.tower(m, d, p + Vector3(0, 7, 0), w, w, hh - 7.0); towers.append([nm, p, hh]); ar.fronts(d, p, w, w, 4.2, f); _title(nm, p + Vector3(0, 5.6, sz * (w * .5 + .3)), 26, 0 if sz > 0 else 180)
+				var hh: float = h * _rng.randf_range(.85, 1.1); m.box(p, Vector3(w, 7, w), Mesher.col(ar.pick(Arch.STONE)), -1, 0, Mesher.col("b9c49a"), true); var nm := ar.tower(m, d, p + Vector3(0, 7, 0), w, w, hh - 7.0); towers.append([nm, p, hh]); ar.fronts(d, p, w, w, 4.2, f, true, [nm])
 			else: ar.midrise(m, d, p, w, w, _rng.randf_range(24, 52), f)
-
-
-func _title(nm: String, p: Vector3, w: float, yaw := 0.0) -> void:
-	ar.text(nm.to_upper(), p, yaw, 1.5, Color(["ffe07a", "fff3dc", "fffdf4", "9af0e0"][_rng.randi() % 4]), Color("26202f"), 170.0, w)
 
 
 func _mixed(m: Mesher, d: Mesher, o: Vector3, h: float) -> void:
@@ -292,7 +363,10 @@ func _homes(m: Mesher, d: Mesher, o: Vector3, studio: bool) -> void:
 				var far := Mesher.new(); far.box(o + Vector3(cx, y, z0 - 6.2), Vector3(w, kh, 12.4), Mesher.col("c2603f" if kit == "kit_medium" else "d99a6c"), 3, .8, Mesher.col(ROOF))
 				var fn := far.node(); fn.visibility_range_begin = 168.0; add_child(fn)
 				m.solids.append([Transform3D(Basis(), o + Vector3(cx, y + kh * .5, z0 - 6.2)), Vector3(w, kh, 12.4)])
-				ar.text("FULTON ARMS" if studio else ar.names.shop(), o + Vector3(cx, y + (6.6 if kit == "kit_medium" else 4.4), z0 + .75), 0, 1.0, Color("fff3c0"), Color("26202f"), 110.0, w - 2)
+				var g := Transform3D(Basis(), o + Vector3(cx, y, z0))
+				if studio: ar.sg.blade("Fulton Arms", "key", g * Vector3(w * .5 - 1.2, 13.4, .1), Vector3.BACK, 13.0); ar.sg.landmark(Signs.at(g, 0, KIT_SIGN[0], KIT_SIGN[1]), 9.0, 1.5, "Fulton Arms", "key", "crest", ["7a2230", "ffe7b0", "2a0f18", "d9a441"], "rye", "")
+				else:
+					var at: Array = KIT_SIGN if kit == "kit_medium" else KIT_SIGN2; ar.sg.shop(Signs.at(g, 0, at[0], at[1]), w - 2.4, 1.5, ar.names.shop())
 			else:
 				var corner := x <= -lim + .1 or x + w >= lim - .1
 				ar.rowhouse(m, d, o + bs * Vector3(x + w * .5, y, 25.5), w - .1, 12.5, _rng.randf_range(9, 20), side, corner and side % 2 == 0 or _rng.randf() < .18)
@@ -300,6 +374,36 @@ func _homes(m: Mesher, d: Mesher, o: Vector3, studio: bool) -> void:
 
 
 ## Detached houses with yards out at the edge of the grid.
+const FAMILY := ["Abara", "Bello", "Castro", "Dubois", "Eriksen", "Flores", "Goldberg", "Hwang", "Ito", "Jovanovic", "Kaplan", "Lindqvist", "Mbeki", "Novak", "Okafor", "Petrov", "Quispe", "Rossi", "Singh", "Tanaka", "Usman", "Varga", "Walsh", "Xu", "Yilmaz", "Zamora"]
+
+func _garage(d: Mesher, p: Vector3, sz: float) -> void:
+	var g := Signs.wall(p, Vector3(0, 0, sz)); var k := Mesher.col(ar.pick(["f7f1e0", "cfd8d0", "8fa9c4", "c98a80", "6b4634"]))
+	for i in 4: for j in 4: d.slab(g, Vector3(-1.52 + j * .77, .08 + i * .54, .0), Vector3(-1.52 + j * .77 + .69, .08 + i * .54 + .46, .05), Mesher.col("bfe0ea", Mesher.GLASS) if i == 3 else k)
+	d.slab(g, Vector3(-1.75, 2.24, .0), Vector3(1.75, 2.42, .12), Mesher.col("fbf4e4")); d.slab(g, Vector3(-.12, 2.6, .0), Vector3(.12, 2.82, .16), Mesher.col("ffe7a0", Mesher.GLOW))
+
+
+## What makes a house somebody's: pickets, a gate, flower beds, a porch light and the family's name.
+func _yard(d: Mesher, p: Vector3, w: float, dd: float, h: float, sz: float) -> void:
+	var rg := ar.rng; var g := Signs.wall(p + Vector3(0, 0, sz * 10.6), Vector3(0, 0, sz)); var pale := Mesher.col(ar.pick(["fbf4e4", "fbf4e4", "cfe0d8", "8f5a34", "3b3550"])); var gate := -w * .15 * sz; var kind := rg.randi() % 3
+	for y: float in [.28, .66]:
+		for s: float in [-1.0, 1.0]: var a := gate + s * .8; var b := s * 7.7; d.slab(g, Vector3(minf(a, b), y, -.05), Vector3(maxf(a, b), y + .08, .0), pale)
+	for i in 34:
+		var x := -7.6 + i * .46
+		if absf(x - gate) < .85: continue
+		var t: float = .92 if kind == 0 else .82 + .14 * absf(sin(i * .7)) if kind == 1 else .74
+		if kind == 0: d.plate(Signs.at(g, x, 0), PackedVector2Array([Vector2(-.10, .04), Vector2(.10, .04), Vector2(.10, t - .12), Vector2(0, t), Vector2(-.10, t - .12)]), .0, .05, pale, pale)
+		else: d.slab(g, Vector3(x - (.10 if kind == 1 else .17), .04, .0), Vector3(x + (.10 if kind == 1 else .17), t, .05), pale)
+	for s: float in [-1.0, 1.0]: d.box(p + Vector3(gate * sz + s * .85, 0, sz * 10.6), Vector3(.2, 1.15, .2), pale.darkened(.08))
+	d.box(p + Vector3(gate * sz, .0, sz * (dd * .5 + 10.6) * .5), Vector3(1.3, .07, 10.6 - dd * .5), Mesher.col("d8c8b0"))       # the path
+	var f := Signs.wall(p + Vector3(0, 0, sz * dd * .5), Vector3(0, 0, sz)); var hue: String = ar.pick(["ff6a6a", "ffd35c", "ff8ad0", "b088ff", "ff9a5a"])
+	for s: float in [-1.0, 1.0]:
+		var x := s * w * .32 + .2; d.slab(f, Vector3(x - 1.2, 0, .1), Vector3(x + 1.2, .34, .9), Mesher.col("6b4634"), Mesher.col("8f5a34"))
+		for j in 5: ar.sg.near.icon("flower", Signs.at(f, x - .96 + j * .48, .62 + .08 * (j % 2), .5 + .2 * (j % 2)), .62, Glyphs.Coat.new(hue if j % 2 == 0 else "fff3dc", "2f6f4f", .06, "26202f", "", .5))
+	d.slab(f, Vector3(gate - 1.15, 1.75, .0), Vector3(gate - .93, 2.05, .2), Mesher.col("ffe7a0", Mesher.GLOW))
+	var post := Signs.at(g, gate + 1.35, 0, .28); d.slab(post, Vector3(-.05, 0, -.05), Vector3(.05, 1.0, .05), Mesher.col(DARKC)); d.slab(post, Vector3(-.34, .95, -.16), Vector3(.34, 1.32, .16), Mesher.col(ar.pick(["d9483b", "3a5f9a", "2f8f8a", "f2b632", "5f3f6f"])))
+	var nm: String = FAMILY[rg.randi() % FAMILY.size()]; ar.sg.centre(ar.sg.near, nm, "staatliches", Signs.at(post, 0, 1.13, .17), minf(.17, .6 / Glyphs.width(nm, "staatliches")), Glyphs.Coat.new("fffdf4", DARKC, .0, DARKC, "", .6)); ar.sg.near.lines.pop_back()
+
+
 func _terraces(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var y := Plan.CURB
 	m.box(o + Vector3(0, y, 0), Vector3(66, .05, 66), Mesher.col("8fb85f"))
@@ -309,11 +413,11 @@ func _terraces(m: Mesher, d: Mesher, o: Vector3) -> void:
 			var c := Mesher.col(ar.pick(["f1e4c8", "9fc0b8", "e6b98a", "d8d0e0", "f0d27a", "c98a80", "b8cfa0", "fbf4e4", "8fa9c4", "d98b6a"])); var r := Mesher.col(ar.pick(["5b5470", "8f3b34", "4f6f7a", "6b4634", "3f7f6f", "4a4460"]))
 			m.box(p, Vector3(w, h, dd), c, 3, _rng.randf() * .4, r, true); m.gable(p + Vector3(0, h, 0), Vector3(w + 1, _rng.randf_range(2.2, 4.4), dd + 1), r, c, _rng.randf() < .5)
 			var f := sz * (dd * .5)
-			if _rng.randf() < .6: m.box(p + Vector3(w * .5 + 1.8, 0, f * .3), Vector3(4.2, 2.9, 6), c.lightened(.1), -1, 0, r, true); d.box(p + Vector3(w * .5 + 1.8, .1, f * .3 + sz * 3.02), Vector3(3.2, 2.2, .1), Mesher.col("f7f1e0"))
+			if _rng.randf() < .6: m.box(p + Vector3(w * .5 + 1.8, 0, f * .3), Vector3(4.2, 2.9, 6), c.lightened(.1), -1, 0, r, true); d.box(p + Vector3(w * .5 + 1.8, .1, f * .3 + sz * 3.02), Vector3(3.2, 2.2, .1), Mesher.col("f7f1e0")); ar.fr.later(_garage, [p + Vector3(w * .5 + 1.8, .1, f * .3 + sz * 3.07), sz])
 			d.box(p + Vector3(-w * .15, 2.7, f + sz * 1.0), Vector3(4, .2, 2.2), r); d.box(p + Vector3(-w * .15, 0, f + sz * .05), Vector3(1.1, 2.3, .12), Mesher.col(ar.pick(["8f2f2f", "2f6f6a", "3a5f9a", "f2b632", "5f3f6f"])))
 			for k: float in [-1.0, 1.0]: d.box(p + Vector3(-w * .15 + k * 1.8, 0, f + sz * 2.0), Vector3(.18, 2.7, .18), Mesher.col("fbf4e4"))
 			if _rng.randf() < .5: m.box(p + Vector3(w * .3, h, 0), Vector3(1, 4.6, 1), Mesher.col("a94f3e", Mesher.BRICK))
-			d.box(p + Vector3(0, 0, sz * 10.6), Vector3(15.4, .8, .12), Mesher.col("fbf4e4"))
+			ar.fr.later(_yard, [p, w, dd, h, sz])
 			scatter.add(["tree_a", "tree_b", "maple_b"][_rng.randi() % 3], p + Vector3(5.5, 0, -sz * 8.5), i * 80, _rng.randf_range(.8, 1.3))
 
 
@@ -324,13 +428,16 @@ func _shops(m: Mesher, d: Mesher, o: Vector3, kind: String) -> void:
 		var f := ("s" if sz > 0 else "n") + ("w" if sx < 0 else "e" if sx > 0 else "")
 		if sx == 0.0 and sz > 0:
 			h = 34.0 if kind == "loft" else 15.0
-			m.box(q, Vector3(20.6, h, 28), Mesher.col("a94f3e" if kind == "loft" else "4b2148"), 4 if kind == "loft" else 3, .8, Mesher.col(ROOF), true)
-			d.box(q + Vector3(0, h - .4, 0), Vector3(21.1, 1.0, 28.5), Mesher.col("efe0c2"), -1, 0, Mesher.col(ROOF)); ar.fronts(d, q, 20.6, 28, 4.2, "s", false); ar.rooftop(m, d, q + Vector3(0, h + .6, 0), 19, 27)
+			m.box(q, Vector3(20.6, h, 28), Mesher.col("a94f3e" if kind == "loft" else "4b2148"), 4 if kind == "loft" else 3, .8, Mesher.col(ROOF), true, Fronts.top(4.2))
+			d.box(q + Vector3(0, h - .4, 0), Vector3(21.1, 1.0, 28.5), Mesher.col("efe0c2"), -1, 0, Mesher.col(ROOF)); var g := Arch.side(q, 20.6, 28, "s")
+			var own := ar.names.own("tailor", "Thimble & Rivet", "", "ALTERATIONS. NO QUESTIONS.") if kind == "tailor" else ar.names.own("furniture", "Cannery Lofts", "", "HIGH CEILINGS, LOW DOORS"); own["door"] = 0.0; own["style"] = "gilt" if kind == "tailor" else "plank"
+			if kind == "loft": own["icon"] = "fish"; own["show"] = PackedStringArray(["key", "lamp", "vase", "chair"])
+			ar.fr.shopfront(d, g, 10.6, 4.2, own)
+			for k: float in [-1.0, 1.0]: ar.fr.shopfront(d, Signs.at(g, k * 7.8, 0), 5.0, 4.2, ar.names.shop())
+			ar.rooftop(m, d, q + Vector3(0, h + .6, 0), 19, 27); ar.fr.yard(d, Arch.side(q, 20.6, 28, "n"), 20.6)
 		else: ar.midrise(m, d, q, 20.4, 28, h, f)
-	if kind == "tailor":
-		ar.text("THIMBLE & RIVET", p + Vector3(0, 6.6, 31.8), 0, 1.9, Color("ecd9a8")); ar.text("ALTERATIONS. NO QUESTIONS.", p + Vector3(0, 5.2, 31.8), 0, .7, Color("fff3c0"))
-		ar.blade(d, "SUITS", p + Vector3(8, 10.5, 31.4), Vector3.BACK, "ecd9a8", "4b2148", 1.3)
-	else: ar.text("CANNERY LOFTS", p + Vector3(0, 6.6, 31.8), 0, 1.8, Color("fff3c0")); ar.roof_sign(m, "CANNERY", p + Vector3(0, 34.6, 26), 0, 17, "ffb36a")
+	if kind == "tailor": ar.sg.blade("Suits", "spool", p + Vector3(8.9, 10.3, 31.4), Vector3.BACK, 7.6)
+	else: ar.sg.roof("Cannery", "fish", p + Vector3(0, 34.6, 29.4), 0, 18)
 
 
 ## Lantern Row: theatres, noodle bars and more neon than wall.
@@ -342,18 +449,27 @@ func _neon(m: Mesher, d: Mesher, o: Vector3, market: bool) -> void:
 			var w := minf(_rng.randf_range(10, 17), 32 - x)
 			if 32 - x - w < 9: w = 32 - x
 			var h := _rng.randf_range(12, 34); var q := p + Vector3(x + w * .5, 0, sz * 18.0); var out := Vector3(0, 0, sz); var yaw := 0.0 if sz > 0 else 180.0
-			m.box(q, Vector3(w - .2, h, 28), Mesher.col(ar.pick(cols if _rng.randf() < .6 else Arch.BRICKS)), [0, 3, 5][_rng.randi() % 3], _rng.randf(), Mesher.col(ROOF), true)
-			var t := "NEON NOODLE" if market and sz > 0 and x < -31 else ar.names.neon(); var nk: String = ar.pick(["ff7fb8", "7ff0e0", "ffe07a", "ff9a5a", "b8a0ff", "9aff9a"])
-			var style := _rng.randi() % 4
-			if style == 0 and t.length() < 10: ar.blade(d, t, q + out * 14 + Vector3(w * .28, minf(h * .6, 13), 0), out, ar.pick(cols), nk, 1.5); ar.text(t, q + out * 14.2 + Vector3(-1, 5.4, 0), yaw, 1.4, Color(nk), Color("26202f"), 180.0, w * .6)
-			elif style == 1:        # marquee with chasing bulbs
-				d.box(q + out * 15.4 + Vector3(0, 4.4, 0), Vector3(w * .8, 2.0, 2.8), Mesher.col("f7eeda")); d.under(q + out * 15.4 + Vector3(0, 4.38, 0), Vector2(w * .8, 2.8), Mesher.col("ffe7a0", Mesher.GLOW))
-				for i in 9:
-					for yy: float in [4.4, 6.3]: d.box(q + out * 16.85 + Vector3((i - 4) * w * .095, yy, 0), Vector3(.2, .2, .15), Mesher.col("ffd35c", Mesher.GLOW))
-				ar.text(t, q + out * 16.95 + Vector3(0, 5.45, 0), yaw, 1.5, Color("c8402f"), Color("fffdf4"), 200.0, w * .74); m.box(q + out * 14.2 + Vector3(0, 6, 0), Vector3(2.0, h - 2, .8), Mesher.col(nk, Mesher.GLOW))
-			elif style == 2: ar.roof_sign(m, t, q + out * 11 + Vector3(0, h, 0), yaw, w * .9, nk); ar.text(ar.names.shop(), q + out * 14.2 + Vector3(0, 5.2, 0), yaw, 1.0, Color(nk), Color("26202f"), 120.0, w * .8)
-			else: ar.text(t, q + out * 14.25 + Vector3(0, h * .55, 0), yaw, 3.2, Color(nk), Color("26202f"), 260.0, w * .86); d.box(q + out * 14.05 + Vector3(0, h * .55 + 2.0, 0), Vector3(w * .86, .2, .2), Mesher.col(nk, Mesher.GLOW)); d.box(q + out * 14.05 + Vector3(0, h * .55 - 2.0, 0), Vector3(w * .86, .2, .2), Mesher.col(nk, Mesher.GLOW))
-			ar.fronts(d, q, w - .2, 28, 3.9, "s" if sz > 0 else "n"); ar.rooftop(m, d, q + Vector3(0, h, 0), w - .4, 27)
+			m.box(q, Vector3(w - .2, h, 28), Mesher.col(ar.pick(cols if _rng.randf() < .6 else Arch.BRICKS)), [0, 3, 5][_rng.randi() % 3], _rng.randf(), Mesher.col(ROOF), true, Fronts.top(3.9))
+			var t: Array = ["Neon Noodle", "bowl"] if market and sz > 0 and x < -31 else ar.names.neon(); var nm: String = t[0]; var ic: String = t[1]; var g := Arch.side(q, w - .2, 28, "s" if sz > 0 else "n"); var lo := Fronts.top(3.9)
+			var style: String = ar.sg.choose("neonrow", ["blade", "wall", "roof", "marquee", "both", "disc"]); var skip := false
+			if style in ["blade", "both"] and h < 15.0: style = "roof"
+			if style == "wall" and h < 13.0: style = "disc"
+			if style in ["blade", "both"]: var tall := clampf(h - 7.5, 7.0, 20.0); ar.sg.blade(Names.short(nm), ic, g * Vector3((w * .5 - 1.6) * (-1.0 if _rng.randf() < .5 else 1.0), lo + .8 + tall * .5, 0), out, tall)
+			if style == "both": ar.sg.roof(ar.names.neon()[0], ic, q + out * 12.6 + Vector3(0, h, 0), yaw, w * .9)
+			if style == "roof": ar.sg.roof(nm, ic, q + out * 12.6 + Vector3(0, h, 0), yaw, w * .92)
+			if style == "wall":        # a whole wall of tubing
+				var H := minf(h - lo - 2.6, 7.5); m.slab(g, Vector3(-w * .46, lo + .7, .0), Vector3(w * .46, lo + 1.5 + H, .16), Mesher.col("1a1428")); var c1: String = ar.sg.choose("tube", Signs.TUBES); var c2: String = ar.sg.choose("tube", Signs.TUBES); var c := Signs.at(g, 0, lo + 1.1 + H * .5, .16); var e := Signs.shape(["round", "cut", "steps", "hex"][_rng.randi() % 4], w * .9, H + .5)
+				for r in 2: m.edge(c, e, .12 + r * .34, .10, .02, Mesher.col([c1, c2][r], Mesher.GLOW))
+				ar.sg.far.icon(ic, Signs.at(c, 0, H * .20, .05), H * .50, Glyphs.Coat.new(c2, "0f0c16", .04, "ffffff", "neon", 1.0)); var font: String = ar.sg.choose("neonfont", ["yellowtail", "righteous", "limelight", "lobster", "pacifico", "bungee", "audiowide", "oleo-script", "shrikhand"]); ar.sg.title(ar.sg.far, {"name": nm, "lead": "", "main": nm}, font, Signs.at(c, 0, -H * .27, .05), w * .78, H * .36, Glyphs.Coat.new(c1, "0f0c16", .05, "ffffff", "neon", 1.0)); ar.sg.log.append([nm, "neon wall", font, c1, ic])
+			if style == "marquee":     # a picture house
+				skip = true; var z := 2.6; m.slab(g, Vector3(-w * .42, 4.1, .0), Vector3(w * .42, 6.7, z), Mesher.col("c8321f", Mesher.LIT)); m.slab(g, Vector3(-w * .40, 4.05, .3), Vector3(w * .40, 4.10, z - .2), Mesher.col("ffe7a0", Mesher.GLOW)); ar.sg.landmark(Signs.at(g, 0, 5.4, z), w * .955, 3.2, nm, ic, "marquee", Signs.PAINT[[0, 9, 14, 24, 26][_rng.randi() % 5]], ["limelight", "bungee", "righteous", "fascinate", "monoton"][_rng.randi() % 5], "")
+				var tall := clampf(h - 7.0, 6.0, 16.0); ar.sg.blade(Names.short(nm), ic, g * Vector3(0, 7.6 + tall * .5, 0), out, tall); ar.fr.cinema(d, g, w - .2, 3.9)
+			if style == "disc":        # one huge picture in a ring of light
+				var r := clampf(minf(w * .34, (h - lo) * .42), 1.6, 4.6); var c := Signs.at(g, 0, lo + .6 + r, .0); var c1: String = ar.sg.choose("tube", Signs.TUBES); m.plate(c, Signs.shape(["disc", "burst", "hex"][_rng.randi() % 3], r * 2, r * 2), .0, .3, Mesher.col("1a1428"), Mesher.col("0f0c16")); m.edge(c, Signs.shape("disc", r * 1.84, r * 1.84), .0, .12, .32, Mesher.col(c1, Mesher.GLOW)); ar.sg.far.icon(ic, Signs.at(c, 0, r * .12, .34), r * 1.02, Glyphs.Coat.new("ffe04f", "0f0c16", .04, "ffffff", "neon", 1.0)); ar.sg.title(ar.sg.far, {"name": nm, "lead": "", "main": nm}, "righteous", Signs.at(c, 0, -r * .60, .34), r * 1.12, r * .30, Glyphs.Coat.new(c1, "0f0c16", .05, "ffffff", "neon", 1.0)); ar.sg.log.append([nm, "neon disc", "righteous", c1, ic])
+			if not skip: ar.fronts(d, q, w - .2, 28, 3.9, "s" if sz > 0 else "n")
+			if x < -31.0 or x + w > 31.0: ar.fronts(d, q, w - .2, 28, 3.9, "w" if x < -31.0 else "e")
+			ar.fr.yard(d, Arch.side(q, w - .2, 28, "n" if sz > 0 else "s"), w - .2)
+			ar.rooftop(m, d, q + Vector3(0, h, 0), w - .4, 27, yaw)
 			x += w
 	# lantern strings across the alley
 	for i in 7:
@@ -368,7 +484,7 @@ func _spire(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var w := 44.0; var h := 0.0
 	for i in 5:
 		var hh: float = [78.0, 66.0, 54.0, 40.0, 26.0][i]
-		m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, w, w * .2), hh, Mesher.col("f3ead2"), 2, .37 + i * .1, Mesher.col("dcd0b4"), 1.0, true)
+		m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, w, w * .2), hh, Mesher.col("f3ead2"), 2, .37 + i * .1, Mesher.col("dcd0b4"), 1.0, true, Fronts.top(5.0) if i == 0 else 0.0)
 		for s in 4:
 			var bs := Basis(Vector3.UP, s * PI * .5)
 			m.box(p + bs * Vector3(0, 0, w * .5) + Vector3(0, h, 0), Vector3(w * .16, hh + 6, 1.6) if s % 2 == 0 else Vector3(1.6, hh + 6, w * .16), Mesher.col(GOLD))
@@ -376,8 +492,7 @@ func _spire(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.prism(p + Vector3(0, h, 0), Mesher.ngon(8, 6.5, PI / 8), 10, Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, Mesher.col(GOLD))
 	for i in 4: m.prism(p + Vector3(0, h + 10 + i * 3.0, 0), Mesher.ngon(8, 7.0 - i * 1.7, PI / 8), 1.4, Mesher.col(GOLD), -1, 0, Mesher.col(GOLD))
 	m.prism(p + Vector3(0, h + 20, 0), Mesher.ngon(6, 1.2), 46, Mesher.col("f7eeda"), -1, 0, Mesher.col(GOLD), .05)
-	ar.fronts(d, p, 44, 44, 5)
-	ar.text("MERIDIAN SPIRE", p + Vector3(0, 7.6, 22.9), 0, 2.6, Color(GOLD))
+	ar.fronts(d, p, 44, 44, 5, "sewn", true, ["Meridian Spire", "Sky Lobby", "Observation Deck"])
 
 
 ## The Halden Memorial: one bent column left standing where the tower came down.
@@ -401,15 +516,14 @@ func _memorial(m: Mesher, d: Mesher, o: Vector3) -> void:
 		var a := i * TAU / 14 + .22
 		scatter.add(["tree_a", "tree_b"][i % 2], o + Vector3(cos(a) * 24, y, sin(a) * 24), i * 50, 1.15)
 	for i in 4: scatter.add("bench", o + Basis(Vector3.UP, i * PI * .5 + .5) * Vector3(0, y + .5, -12), rad_to_deg(i * PI * .5 + .5) + 180)
-	ar.text("HALDEN MEMORIAL", o + Vector3(0, y + 1.7, 2.56), 0, .52, Color("fff3c0"))
-	ar.text("41 floors. Everyone got out.", o + Vector3(0, y + 1.0, 2.56), 0, .32, Color("f7eeda"))
+	ar.sg.plain("HALDEN MEMORIAL", "abril-fatface", o + Vector3(0, y + 1.55, 2.53), 0, .40, "6b4a1f", "efe4cc", 4.4, .03, "", false); ar.sg.plain("41 floors. Everyone got out.", "special-elite", o + Vector3(0, y + .95, 2.53), 0, .22, "4a4460", "efe4cc", 4.2, .0, "", false)
 
 
 func _daily_star(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var y := Plan.CURB
 	var p := o + Vector3(0, y, 0)
 	var st := Mesher.col("f1e4c8")
-	m.box(p, Vector3(58, 15, 58), st, 0, .2, Mesher.col("d8cbb0"), true)
+	m.box(p, Vector3(58, 15, 58), st, 0, .2, Mesher.col("d8cbb0"), true, Fronts.top(5.0))
 	m.box(p + Vector3(0, 15, 0), Vector3(42, 62, 42), st, 2, .4, Mesher.col("d8cbb0"), true)
 	m.box(p + Vector3(0, 77, 0), Vector3(30, 34, 30), st, 2, .4, Mesher.col("d8cbb0"), true)
 	m.box(p + Vector3(0, 111, 0), Vector3(20, 9, 20), Mesher.col("c8402f"), -1, 0, Mesher.col("d8cbb0"), true)
@@ -421,12 +535,15 @@ func _daily_star(m: Mesher, d: Mesher, o: Vector3) -> void:
 		m.box(p + Vector3((s * 2 - 1) * 4, 120, 0), Vector3(.7, 7, .7), Mesher.col(DARKC))
 	var star := Mesher.prop_node("star"); star.scale = Vector3.ONE * 11; star.position = p + Vector3(0, 136, 0); star.name = "NeonStar"; add_child(star)
 	spinners.append([star, Vector3.UP, .35])
+	var news := ["MASKED FLYER CATCHES FALLING BUS", "RAVENS WIN IT IN THE LAST MINUTE", "HALDEN BRIDGE OPEN AGAIN BY NOON", "PIE PRICES HOLD STEADY"]
 	for s in 4:
-		var bs := Basis(Vector3.UP, s * PI * .5)
-		ar.text("DAILY STAR", p + Vector3(0, 115.4, 0) + bs * Vector3(0, 0, 10.2), s * 90.0, 6.4, Color("ffe07a"))
-	ar.text("THE DAILY STAR", p + Vector3(0, 7.4, 29.4), 0, 3.4, Color("c8402f"), Color("fff3dc"))
-	ar.fronts(d, p, 58, 58, 5)
-	ar.doorway(d, p + Vector3(0, 0, 29.1), 6, "c8402f")
+		var f := Transform3D(Basis(Vector3.UP, s * PI * .5), p)
+		ar.sg.plain("DAILY STAR", "limelight", f * Vector3(0, 115.5, 10.02), s * 90.0, 4.6, "ffe07a", "4a0f14", 18.4, .5, "7a1f1a"); ar.sg.ticker(Signs.at(f, 0, 14.5, 29.02), 57.0, 1.5, news[s])
+	# the masthead over the front doors
+	var g := Signs.at(Transform3D(Basis(), p), 0, 10.55, 29.0); m.slab(g, Vector3(-19, -3.0, .0), Vector3(19, 2.9, .5), Mesher.col("1d2a4f", Mesher.LIT)); m.edge(g, Signs.shape("", 38, 5.9), .22, .14, .52, Mesher.col("ffd35c", Mesher.GLOW))
+	ar.sg.title(ar.sg.far, {"name": "The Daily Star", "lead": "", "main": "The Daily Star"}, "pirata-one", Signs.at(g, 0, .05, .55), 27, 5.0, Glyphs.Coat.new("fff3dc", "0f1630", .05, "0f1630", "", 1.0, .22))
+	for k: float in [-1.0, 1.0]: ar.sg.pic(ar.sg.far, "star", Signs.at(g, k * 15.8, 0, .55), 3.6, "ffd35c", "0f1630", 1.0, .2)
+	ar.fronts(d, p, 58, 58, 5, "snew", true, ["Newsroom", "Press Hall", "Archives", "Classifieds"])
 
 
 func _bank(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -439,7 +556,7 @@ func _bank(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.gable(p + Vector3(0, 18.4, 22), Vector3(50, 6, 9), Mesher.col("3f8f7a"), Mesher.col("f7f1e0"), false)
 	m.box(p + Vector3(0, 18.4, -8), Vector3(26, 46, 26), Mesher.col("d8cbb0"), 2, .6, Mesher.col(ROOF), true)
 	m.prism(p + Vector3(0, 64.4, -8), Mesher.ngon(8, 13, PI / 8), 8, Mesher.col("3f8f7a"), -1, 0, Mesher.col("3f8f7a"), .1)
-	ar.text("FIRST METRO BANK", p + Vector3(0, 16.7, 26.6), 0, 2.4, Color(GOLD))
+	ar.sg.plain("FIRST METRO BANK", "holtwood-one-sc", p + Vector3(0, 16.7, 26.52), 0, 1.9, "8a5a1f", "fff6dc", 40.0, .16, "5a3a14"); ar.sg.pic(ar.sg.far, "coin", Signs.at(Transform3D(Basis(), p), 0, 20.6, 26.52), 3.6, "f0c060", "6b4a1f", .9, .2)
 	d.box(p + Vector3(0, 1.4, 19.1), Vector3(7, 6, .3), Mesher.col("7a5236")); d.box(p + Vector3(0, 1.4, 19.2), Vector3(.2, 6, .3), Mesher.col(DARKC))
 	for i in 4: d.box(p + Vector3(0, 0, 29.3 + i * .5), Vector3(24, 1.4 - i * .35, .6), Mesher.col("cfc6b8"))
 
@@ -453,7 +570,8 @@ func _hospital(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.prism(p + Vector3(14, 39, 0), Mesher.ngon(16, 9.5), .4, Mesher.col("e0452f"), -1, 0, Mesher.col("e9e4d6"))
 	for s in [Vector3(1.4, .1, 8), Vector3(8, .1, 1.4)]: d.box(p + Vector3(14, 39.4, 0), s, Mesher.col("e0452f"))
 	for s in [Vector3(2.6, 8, .5), Vector3(8, 2.6, .5)]: m.box(p + Vector3(-10, 46 + (8 - s.y) * .5, 15.2), s, Mesher.col("e0452f", Mesher.GLOW))
-	ar.text("ST. BRIGID'S", p + Vector3(0, 8.2, 28.3), 0, 2.6, Color("e0452f"), Color("fffdf4"))
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), p), 0, 8.3, 28.05), 30, 4.4, "St. Brigid's Hospital", "heart", "lightbox", ["c8321f", "fffdf4", "26202f", "e0452f"], "righteous", "")
+	for q: float in [-1.0, 1.0]: ar.sg.landmark(Signs.at(Transform3D(Basis(), p), q * 19.5, 3.7, 28.05), 11, 1.6, "Emergency" if q < 0 else "Visitors", "bolt" if q < 0 else "flower", "plank", ["c8321f" if q < 0 else "2f8f8a", "fffdf4", "26202f", "fff3dc"], "staatliches", "")
 	ar.doorway(d, p + Vector3(0, 0, 28.0), 7, "e0452f")
 
 
@@ -464,23 +582,24 @@ func _precinct(m: Mesher, d: Mesher, o: Vector3) -> void:
 	ar.tower(m, d, p + Vector3(-12, 16, 0), 20, 20, 48, "campanile")
 	for s: float in [-1.0, 1.0]:
 		m.prism(p + Vector3(s * 7.4, 0, 29.8), Mesher.ngon(6, .3), 3.2, Mesher.col(DARKC)); m.prism(p + Vector3(s * 7.4, 3.2, 29.8), Mesher.ngon(8, .7), 1.1, Mesher.col("5fa0e8", Mesher.GLOW))
-	ar.text("NINTH PRECINCT", p + Vector3(0, 13.6, 29.0), 0, 2.1, Color("3a5f9a"), Color("fffdf4"))
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), p), 0, 12.6, 28.92), 21, 4.6, "Ninth Precinct", "star", "crest", ["26304f", "ffe7b0", "141a30", "d9a441"], "alfa-slab-one", ""); ar.sg.plain("TO HELP. MOSTLY.", "staatliches", p + Vector3(0, 9.3, 28.92), 0, .9, "26304f", "e9dcc0", 14.0, .0)
+	ar.sg.blade("POLICE", "star", p + Vector3(17, 9.8, 27.1), Vector3.BACK, 8.5)
 	ar.doorway(d, p + Vector3(0, 0, 28.8), 5, "3a5f9a")
 	for i in 3: scatter.park(o + Vector3(-22 + i * 9, .15, 33.2), 90.0, -1)
 
 
 func _larkspur(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var p := o + Vector3(0, Plan.CURB, 0)
-	m.box(p, Vector3(58, 9, 58), Mesher.col("e6b98a"), 0, .2, Mesher.col("8fb06a"), true)
-	ar.fronts(d, p, 58, 58)
+	m.box(p, Vector3(58, 9.4, 58), Mesher.col("e6b98a"), -1, .2, Mesher.col("8fb06a"), true)
+	ar.fronts(d, p, 58, 58, 4.2, "snew", true, ["Residents", "Garden Gate"])
 	for i in 3:
 		m.prism(p + Vector3(0, 9 + i * 48, 0), Mesher.ngon(14, 19 - i * 3.0), 48, Mesher.col("6a6fb0").lightened(i * .1), 5, .3 + i * .2, Mesher.col("b9c49a"), 1.0, true)
 		m.prism(p + Vector3(0, 8.6 + i * 48, 0), Mesher.ngon(14, 20.2 - i * 3.0), 1.0, Mesher.col("f7eeda"), -1, 0, Mesher.col("f7eeda"))
 	m.prism(p + Vector3(0, 153, 0), Mesher.ngon(14, 14.5), 1.0, Mesher.col("f7eeda"), -1, 0, Mesher.col("e9dcc0", Mesher.PAVE))
 	for i in 5: d.put("bush", p + Vector3(cos(i * 1.3) * 11, 154, sin(i * 1.3) * 11), 0, 1.8)
 	m.box(p + Vector3(0, 154, 0), Vector3(9, 4, 9), Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, Mesher.col(GOLD), true)
-	ar.doorway(d, p + Vector3(0, 0, 29.1), 5, "6a4fa0")
-	ar.text("THE LARKSPUR", p + Vector3(0, 6.9, 29.5), 0, 1.6, Color("d8c8ff"))
+	for s in 4: ar.sg.plain("The Larkspur", "yellowtail", p + Basis(Vector3.UP, s * PI * .5) * Vector3(0, 7.55, 29.02), s * 90.0, 1.75, "6a4fa0", "fff3dc", 24.0, .22, "3a2a5a"); m.slab(Transform3D(Basis(Vector3.UP, s * PI * .5), p), Vector3(-29.2, 9.0, 28.8), Vector3(29.2, 9.6, 29.4), Mesher.col("f7eeda"))
+	ar.sg.roof("The Larkspur", "flower", p + Vector3(0, 154, 11), 0, 17, 3.4)
 
 
 func _depot(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -489,7 +608,7 @@ func _depot(m: Mesher, d: Mesher, o: Vector3) -> void:
 	for i in 5: m.prism(p + Vector3(-22 + i * 11, 0, 20), Mesher.ngon(8, .4), 5, Mesher.col("f7eeda"))
 	m.box(p + Vector3(0, 5, 18), Vector3(56, .7, 20), Mesher.col("f2b632"))
 	m.under(p + Vector3(0, 5, 18), Vector2(56, 20), Mesher.col("c98a2a"))
-	ar.text("METRO BUS DEPOT", p + Vector3(0, 7.4, 8.3), 0, 2.2, Color("fff3c0"))
+	ar.sg.roof("Metro Bus Depot", "bus", p + Vector3(0, 5.7, 26.4), 0, 44, 4.0); ar.sg.landmark(Signs.at(Transform3D(Basis(), p), 0, 2.9, 8.05), 26, 2.2, "All Aboard", "bus", "tiles", ["26202f", "ffd35c", "0f0c16", "c8321f"], "bungee", "")
 	for i in 2:
 		var bus := Mesher.prop_node("bus"); bus.position = p + Vector3(-16 + i * 26, 0, 15.0); bus.rotation_degrees.y = 90; add_child(bus)
 		m.solids.append([Transform3D(Basis(), bus.position + Vector3(0, 1.5, 0)), Vector3(11, 3, 2.6)])
@@ -513,10 +632,10 @@ func _quad(m: Mesher, d: Mesher, o: Vector3) -> void:
 		m.box(p + Vector3(s * 24, 0, 8), Vector3(12, 11, 34), k, 3, .7, Mesher.col("4f7f7a"), true)
 		m.gable(p + Vector3(s * 24, 11, 8), Vector3(13, 5, 34), Mesher.col("4f7f7a"), k, false)
 	for i in 6: scatter.add(["tree_a", "tree_b"][i % 2], o + Vector3([-11, 11][i % 2], .15, -2 + (i / 2) * 13), i * 70, 1.2)
-	ar.text("METRO UNIVERSITY", p + Vector3(0, 9.6, -7.3), 0, 1.5, Color("fff3c0"))
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), p), 0, 10.4, -7.46), 12.4, 4.0, "Metro University", "owl", "gilt", ["7a2230", "f4d9a0", "2a0f18", "d9a441"], "abril-fatface", "")
 	# gate posts at the street, where the door marker is
 	for s: float in [-1.0, 1.0]: m.box(p + Vector3(s * 5, 0, 32), Vector3(1.6, 5, 1.6), k, -1, 0, Mesher.col("efe0c2"), true)
-	m.box(p + Vector3(0, 5, 32), Vector3(11.6, 1.2, 1), Mesher.col("efe0c2"))
+	m.box(p + Vector3(0, 5, 32), Vector3(11.6, .5, 1), Mesher.col("efe0c2")); var g := Signs.at(Transform3D(Basis(), p), 0, 7.1, 32.1); ar.sg.back(g, 8.6, 2.2, "7a2230"); ar.sg.landmark(g, 10.4, 3.0, "Metro University", "owl", "arch", ["7a2230", "ffe7b0", "2a0f18", "d9a441"], "abril-fatface", "", "LEARN SOMETHING")
 
 
 func _campus(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -526,7 +645,7 @@ func _campus(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.box(p + Vector3(15, 0, -16), Vector3(24, 15, 24), Mesher.col("b8604a"), 3, .8, Mesher.col(ROOF), true)
 	m.prism(p + Vector3(16, 0, 16), Mesher.ngon(12, 10), 9, Mesher.col("efe0c2"), 0, .5, Mesher.col("efe0c2"), 1.0, true)
 	m.prism(p + Vector3(16, 9, 16), Mesher.ngon(12, 10.6), 6, Mesher.col("4f7f7a"), -1, 0, Mesher.col("4f7f7a"), .25)
-	ar.text("LIBRARY", p + Vector3(-14, 18, 20.4), 0, 2.2, Color("fff3c0"))
+	m.slab(Transform3D(Basis(), p), Vector3(-26.6, 16.4, 20.0), Vector3(-1.4, 21.4, 20.35), Mesher.col("efe6d2")); ar.sg.landmark(Signs.at(Transform3D(Basis(), p), -14, 18.9, 20.36), 24, 3.9, "Library", "book", "tiles", ["2a4f3a", "f4e3b0", "101f18", "c8502f"], "alfa-slab-one", ""); ar.sg.plain("Planetarium", "righteous", p + Vector3(16, 7.0, 26.02), 0, 1.5, "3a5f9a", "fff3dc", 8.0, .12)
 	for i in 5: scatter.add("tree_a", o + Vector3(-26 + i * 13, .15, 29), i * 70, 1.0)
 
 
@@ -541,6 +660,10 @@ func _park(m: Mesher, d: Mesher, o: Vector3) -> void:
 		var q := Vector3(cos(a) * r * 1.05, .15, sin(a) * r * 1.05)
 		if absf(q.x) > 4 and absf(q.z) > 4: scatter.add(["tree_a", "tree_b"][i % 2], o + q, _rng.randf() * 360, _rng.randf_range(1.0, 1.5))
 	for i in 6: scatter.add("bench", o + Basis(Vector3.UP, i * TAU / 6) * Vector3(0, .2, -15), rad_to_deg(i * TAU / 6) + 180)
+	for s in [0, 2]:      # an iron arch over the way in
+		var g := Transform3D(Basis(Vector3.UP, s * PI * .5), p + Basis(Vector3.UP, s * PI * .5) * Vector3(0, 0, 32.4)); var nm: String = "Founders Park" if o.is_equal_approx(Vector3(0, 0, -484 + 0.0)) or int(o.x) == 0 else ["Bell Green", "Orchard Park", "Halden Common", "Tanner Fields", "Mercer Gardens", "Pigeon Park", "Union Green"][absi(hash(o)) % 7]
+		for k: float in [-1.0, 1.0]: m.prism(g * Vector3(k * 3.6, 0, 0), Mesher.ngon(6, .28), 4.6, Mesher.col("2f4a44")); m.prism(g * Vector3(k * 3.6, 4.6, 0), Mesher.ngon(6, .42), .6, Mesher.col(GOLD))
+		var b := Signs.at(g, 0, 4.4); ar.sg.back(b, 6.6, 1.1, "2f4a44"); ar.sg.landmark(b, 7.4, 1.9, nm, "leaf", "arch", ["2f4a44", "ffe7b0", "14241f", "d9a441"], "oleo-script", "", "OPEN DAWN TO DUSK")
 
 
 func _city_hall(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -551,7 +674,7 @@ func _city_hall(m: Mesher, d: Mesher, o: Vector3) -> void:
 	for i in 6: m.prism(p + Vector3(-9.5 + i * 3.8, 0, 14.5), Mesher.ngon(10, .9), 14, Mesher.col("fbf4e4"), -1, 0, Color(0, 0, 0, 0), .88)
 	m.box(p + Vector3(0, 14, 13), Vector3(24, 2.4, 6), st, -1, 0, Color(0, 0, 0, 0), true); m.gable(p + Vector3(0, 16.4, 13), Vector3(24.6, 4.6, 6.4), cop, Mesher.col("fbf4e4"), false)
 	m.prism(p + Vector3(0, 20, -8), Mesher.ngon(16, 9.5), 9, st, 2, .3, st); m.lathe(p + Vector3(0, 29, -8), Mesher.ngon(16, 9.6), [[0.0, 1.0, 0.0], [4.5, .9, 0.0], [8.0, .62, 0.0], [9.8, .25, 0.0]], cop); m.prism(p + Vector3(0, 38.8, -8), Mesher.ngon(8, 1.8), 4, Mesher.col("ffe7a0", Mesher.GLOW)); m.prism(p + Vector3(0, 42.8, -8), Mesher.ngon(8, 2.2), 6, Mesher.col(GOLD), -1, 0, cop, .04)
-	ar.text("METRO CITY HALL", p + Vector3(0, 15.3, 16.2), 0, 1.7, Color("ffe07a"))
+	ar.sg.plain("METRO CITY HALL", "vast-shadow", p + Vector3(0, 15.2, 16.03), 0, 1.25, "7a4a1f", "fff6dc", 21.0, .10); ar.sg.pic(ar.sg.far, "crown", Signs.at(Transform3D(Basis(), p), 0, 18.0, 16.22), 2.6, GOLD, "6b4a1f", .9, .15)
 	for i in 4: d.box(p + Vector3(0, -1.6, 31.2 + i * .5), Vector3(26, 1.6 - i * .4, .6), Mesher.col("cfc6b8"))
 
 
@@ -562,18 +685,19 @@ func _museum(m: Mesher, d: Mesher, o: Vector3) -> void:
 		var t := i / 4.0; var x := -22.0 + i * 11.0; var r := 11.0 + sin(t * PI) * 9.0
 		var sh := Mesher.ngon(10, r * .62, 0, 1.9); m.hull(p + Vector3(x, 0, -4), [[sh, 0.0], [Mesher._scaled(sh, .92), r * .5], [Mesher._scaled(sh, .66), r * .95], [Mesher._scaled(sh, .18), r * 1.25]])
 		m.lathe(p + Vector3(x, 0, -4), sh, [[0.0, 1.0, 0.0], [r * .5, .92, 0.0], [r * .95, .66, 0.0], [r * 1.25, .18, 0.0]], w if i % 2 == 0 else Mesher.col("e0764a"))
-	m.box(p + Vector3(0, 0, 16), Vector3(50, 6, 10), Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, w, true); ar.text("MUSEUM OF TOMORROW, ETC.", p + Vector3(0, 7.0, 21.2), 0, 2.0, Color("e0764a"), Color("fff3dc"))
+	m.box(p + Vector3(0, 0, 16), Vector3(50, 6, 10), Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, w, true); m.slab(Transform3D(Basis(), p), Vector3(-24, 5.6, 20.6), Vector3(24, 6.4, 21.6), w); ar.sg.back(Signs.at(Transform3D(Basis(), p), 0, 7.6, 21.0), 43, 2.0, "26304f"); ar.sg.plain("MUSEUM OF TOMORROW, ETC.", "audiowide", p + Vector3(0, 7.6, 21.02), 0, 1.9, "ff9a5a", "0f1630", 41.0, .3, "7a2f1f")
 	d.put("raven", p + Vector3(20, 0, 26), 160, 1.4); m.prism(p + Vector3(-20, 0, 26), Mesher.ngon(4, 2.0), 7, Mesher.col("d9483b"), -1, 0, Mesher.col("d9483b"), .1)
 
 
 func _station(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var p := o + Vector3(0, Plan.CURB, 0); var b := Mesher.col("c98a5a")
-	m.box(p + Vector3(0, 0, -4), Vector3(60, 14, 44), b, 0, .4, Mesher.col("3f8f7a"), true)
+	m.box(p + Vector3(0, 0, -4), Vector3(60, 14, 44), b, 0, .4, Mesher.col("3f8f7a"), true, Fronts.top(4.2)); ar.fronts(d, p + Vector3(0, 0, -4), 60, 44, 4.2, "ewn")
+	for s: float in [-1.0, 1.0]: ar.fr.row(d, Signs.at(Arch.side(p + Vector3(0, 0, -4), 60, 44, "s"), s * 20, 0), 19.6, 4.2, ar.names)
 	for i in 5: m.gable(p + Vector3(-24 + i * 12, 14, -4), Vector3(12, 6, 44), Mesher.col("8fd3e0", Mesher.GLASS), b, false)
 	m.box(p + Vector3(0, 0, 19), Vector3(20, 24, 6), Mesher.col("efe0c2"), -1, 0, Color(0, 0, 0, 0), true); m.gable(p + Vector3(0, 24, 19), Vector3(20.6, 5, 7), Mesher.col("3f8f7a"), Mesher.col("efe0c2"), false)
 	m.prism(p + Vector3(0, 0, 22.2), Mesher.ngon(4, .1), .1, b); d.box(p + Vector3(0, 13, 22.1), Vector3(6.5, 6.5, .25), Mesher.col("fffaf0", Mesher.GLOW)); d.beam(p + Vector3(0, 16.2, 22.4), p + Vector3(0, 18.6, 22.4), .4, Mesher.col(DARKC)); d.beam(p + Vector3(0, 16.2, 22.4), p + Vector3(1.8, 15.2, 22.4), .4, Mesher.col(DARKC))
-	ar.text("FOURTEENTH STREET STATION", p + Vector3(0, 10.4, 22.3), 0, 1.5, Color("fff3c0"), Color("26202f"), 200.0, 19); ar.doorway(d, p + Vector3(0, 0, 22.1), 8, "2f8f8a")
-	for s: float in [-1.0, 1.0]: ar.billboard(m, p + Vector3(s * 21, 14, 17), 0, 11)
+	ar.sg.landmark(Signs.at(Transform3D(Basis(), p), 0, 9.6, 22.02), 19.6, 4.2, "Fourteenth Street Station", "clock", "deco", ["1f4f4b", "ffe7b0", "14241f", "f0c060"], "limelight", ""); ar.doorway(d, p + Vector3(0, 0, 22.1), 8, "2f8f8a")
+	for s: float in [-1.0, 1.0]: ar.sg.billboard(ar.names.ad(), p + Vector3(s * 21, 14, 17), 0, 11)
 
 
 func _arena(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -582,7 +706,10 @@ func _arena(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.lathe(p + Vector3(0, 17.6, 0), Mesher.ngon(20, 31), [[0.0, 1.0, 0.0], [5.0, .8, 0.0], [8.0, .45, 0.0], [9.0, .1, 0.0]], Mesher.col("e9e4d6"))
 	for i in 10:
 		var a := i * TAU / 10; m.beam(p + Vector3(cos(a) * 34, 0, sin(a) * 34), p + Vector3(cos(a) * 31, 20, sin(a) * 31), 1.4, Mesher.col("26324f"))
-	for s in 4: ar.text("THE DRUM", p + Vector3(0, 11, 0) + Basis(Vector3.UP, s * PI * .5) * Vector3(0, 0, 31.6), s * 90.0, 5.0, Color("fff3dc"), Color("26202f"), 500.0)
+	var bill := ["TONIGHT: RAVENS V COMETS", "SAT: THE BRASS THUNDER BAND", "SUN: ROLLER DERBY FINAL", "SOLD OUT. SORRY, KID."]
+	for s in 4:
+		var f := Transform3D(Basis(Vector3.UP, s * PI * .5), p); m.slab(f, Vector3(-13, 6.2, 27), Vector3(13, 14.6, 32.4), Mesher.col("26324f")); ar.sg.landmark(Signs.at(f, 0, 11.0, 32.4), 29, 7.4, "The Drum", "note", "marquee", ["c8321f", "ffe07a", "26202f", "ffd35c"], "bungee", "")
+		ar.sg.ticker(Signs.at(f, 0, 7.0, 32.4), 25.4, 1.3, bill[s], "ffe04f")
 
 
 func _pier(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -590,15 +717,42 @@ func _pier(m: Mesher, d: Mesher, o: Vector3) -> void:
 	var w := Node3D.new(); add_child(w); w.position = p + Vector3(-6, 23, -10); var f := Mesher.new(); var R := 20.0
 	for i in 16:
 		var a := i * TAU / 16; var b := (i + 1) * TAU / 16
-		for z: float in [-1.3, 1.3]: f.beam(Vector3(cos(a) * R, sin(a) * R, z), Vector3(cos(b) * R, sin(b) * R, z), .4, Mesher.col("fff3dc")); f.beam(Vector3(0, 0, z), Vector3(cos(a) * R, sin(a) * R, z), .18, Mesher.col("d9dde0"))
-		f.box(Vector3(cos(a) * R, sin(a) * R - 1.6, 0), Vector3(2.0, 2.0, 2.0), Mesher.col(["d9483b", "f2b632", "2f8f8a", "6a4fa0"][i % 4])); f.box(Vector3(cos(a) * R, sin(a) * R, 1.5), Vector3(.5, .5, .2), Mesher.col("ffe07a", Mesher.GLOW))
+		for z: float in [-1.3, 1.3]: f.beam(Vector3(cos(a) * R, sin(a) * R, z), Vector3(cos(b) * R, sin(b) * R, z), .4, Mesher.col("fff3dc", Mesher.LIT)); f.beam(Vector3(0, 0, z), Vector3(cos(a) * R, sin(a) * R, z), .18, Mesher.col("d9dde0", Mesher.LIT)); f.beam(Vector3(cos(a) * R * .55, sin(a) * R * .55, z), Vector3(cos(b) * R * .55, sin(b) * R * .55, z), .22, Mesher.col(["ff6a8a", "ffe07a", "6af0e0", "b088ff"][i % 4], Mesher.GLOW))
+		f.box(Vector3(cos(a) * R, sin(a) * R - 1.6, 0), Vector3(2.0, 2.0, 2.0), Mesher.col(["d9483b", "f2b632", "2f8f8a", "6a4fa0"][i % 4], Mesher.LIT)); f.box(Vector3(cos(a) * R, sin(a) * R - 1.1, 0), Vector3(2.04, .6, 2.04), Mesher.col("ffe7a0", Mesher.GLOW))
+		for z: float in [-1.55, 1.55]:
+			for t: float in [0.0, .5]: var q := a + t * TAU / 16; f.box(Vector3(cos(q) * R, sin(q) * R - .3, z), Vector3(.6, .6, .12), Mesher.col(["ff6a8a", "ffe07a", "6af0e0", "b088ff"][(i + int(t * 2)) % 4], Mesher.GLOW))
 	w.add_child(f.node()); spinners.append([w, Vector3.BACK, .12])
 	for z: float in [-2.6, 2.6]:
 		for s: float in [-1.0, 1.0]: m.beam(p + Vector3(-6 + s * 11, 0, -10 + z), p + Vector3(-6, 23, -10 + z), .8, Mesher.col("26324f"))
-	ar.roof_sign(m, "BOARDWALK PIER", p + Vector3(0, 0, 33), 0, 30, "ff9a5a")
+	var gate := Signs.at(Transform3D(Basis(), p), 0, 8.6, 33.0)
+	for k: float in [-1.0, 1.0]:
+		m.prism(p + Vector3(k * 11.5, 0, 33), Mesher.ngon(8, .9), 8.4, Mesher.col("fff3dc"), -1, 0, Color(0, 0, 0, 0), .8, true); m.prism(p + Vector3(k * 11.5, 8.4, 33), Mesher.ngon(8, 1.3), 2.4, Mesher.col("d9483b"), -1, 0, Color(0, 0, 0, 0), .1)
+		for i in 4: m.prism(p + Vector3(k * 11.5, .6 + i * 2.0, 33), Mesher.ngon(8, .95 - i * .04), .9, Mesher.col("2f8f8a" if i % 2 == 0 else "d9483b"))
+	ar.sg.back(gate, 19.6, 4.0, "1f5f5b"); ar.sg.landmark(gate, 24, 4.6, "Boardwalk Pier", "gull", "marquee", ["1f5f5b", "ffe07a", "123a44", "ff9a5a"], "shrikhand", "")
 	for i in 5:       # striped booths
-		var q := p + Vector3(24, 0, -24 + i * 11); var k: String = ar.pick(Arch.AWN)
-		m.box(q, Vector3(6, 3, 6), Mesher.col("f7eeda"), -1, 0, Color(0, 0, 0, 0), true); m.prism(q + Vector3(0, 3, 0), Mesher.ngon(4, 5.2, PI / 4), 3, Mesher.col(k), -1, 0, Mesher.col(k), .05); ar.text(ar.names.shop(), q + Vector3(-3.1, 2.2, 0), -90, .7, Color("c8402f"), Color("fffdf4"), 80.0, 5.4)
+		var q := p + Vector3(24, 0, -24 + i * 11); var t := ar.names.own(["candy", "icecream", "toys", "donut", "fish"][i], ["Taffy Pull", "Cone Zone", "Ring Toss", "Hole Story", "Batter Up"][i])
+		var face := Signs.wall(q + Vector3(-3, 0, 0), Vector3.LEFT); m.box(q, Vector3(6, 3, 6), Mesher.col("f7eeda"), -1, 0, Color(0, 0, 0, 0), true); ar.sg.shop(Signs.at(face, 0, 3.55, .95), 6.0, 1.5, t, ["pop", "sunset", "burst", "tiles", "cutout"][i]); ar.sg.back(Signs.at(face, 0, 3.55, .93), 5.2, 1.1, (t["paint"] as Array)[2]); var k: String = (t["paint"] as Array)[0]
+		m.prism(q + Vector3(0, 3, 0), Mesher.ngon(4, 5.2, PI / 4), 3, Mesher.col(k), -1, 0, Mesher.col(k), .05); d.slab(face, Vector3(-2.4, 1.0, .0), Vector3(2.4, 2.6, .04), Mesher.col("9fdce6", Mesher.SHOP)); d.slab(face, Vector3(-2.6, .85, .0), Vector3(2.6, 1.0, .7), Mesher.col("fff3dc")); d.slab(face, Vector3(-2.8, 0, .0), Vector3(2.8, .85, .08), Mesher.col(k, Mesher.LIT))
+		for r in 3:                      # canvas sides, laced at the back
+			var g := Signs.wall(q + [Vector3(3, 0, 0), Vector3(0, 0, 3), Vector3(0, 0, -3)][r], [Vector3.RIGHT, Vector3.BACK, Vector3.FORWARD][r]); var pic_: String = (t["show"] as PackedStringArray)[r % (t["show"] as PackedStringArray).size()]
+			for j in 5: d.slab(g, Vector3(-3 + j * 1.2 + .6 * (r % 2) - (.6 if j == 5 else .0), 0, .0), Vector3(minf(-3 + j * 1.2 + .6 * (r % 2) + .6, 3.0), 3, .03), Mesher.col(k, Mesher.LIT))
+			d.slab(g, Vector3(-3.1, 2.6, .0), Vector3(3.1, 3.02, .14), Mesher.col((t["paint"] as Array)[2], Mesher.LIT)); d.plate(Signs.at(g, 0, 1.45), Signs.shape("disc", 1.9, 1.9), .03, .08, Mesher.col("fff3dc", Mesher.LIT), Mesher.col((t["paint"] as Array)[2]))
+			ar.sg.near.icon(pic_, Signs.at(g, 0, 1.45, .09), 1.35, Glyphs.Coat.new(Fronts.CASE[(i * 2 + r) % 10], "26202f", .05, "26202f", "", .7))
+		for j in 4: ar.sg.near.icon((t["show"] as PackedStringArray)[j % (t["show"] as PackedStringArray).size()], Signs.at(face, -1.65 + j * 1.1, 1.75, .06), .8, Glyphs.Coat.new(Fronts.CASE[(i + j) % 10], "26202f", .05, "26202f", "", .9))
+
+
+const LINES := ["Halden Line", "Gullwing Freight", "Osprey", "Big Tide", "Northstar", "Kestrel Lines", "Moreau & Daughters", "Pelican", "Tern Marine", "Blue Whale", "Lodestar", "Anchor & Oar"]
+
+## The ribs, bars and lettering that make a steel box a shipping container.
+func _container(d: Mesher, p: Vector3, kk: String) -> void:
+	var k := Mesher.col(kk); var ln: String = ar.sg.choose("line", LINES); var ink := "fff3dc" if Signs.light(kk) < .5 else "26304f"; var ic: String = ["anchor", "gull", "star", "bolt", "fish", "sun", "crown", "moon"][LINES.find(ln) % 8]
+	for s: float in [-1.0, 1.0]:
+		var g := Signs.wall(p + Vector3(0, 0, s * 1.3), Vector3(0, 0, s))
+		for i in 13: d.slab(g, Vector3(-2.95 + i * .47, .16, .0), Vector3(-2.95 + i * .47 + .22, 2.40, .07), k.darkened(.10))
+		for y: float in [.0, 2.38]: d.slab(g, Vector3(-3.1, y, .0), Vector3(3.1, y + .17, .10), k.darkened(.28))
+		ar.sg.near.icon(ic, Signs.at(g, -2.2, 1.36, .08), 1.1, Glyphs.Coat.new(ink, kk, .0, kk, "worn", .5)); ar.sg.centre(ar.sg.near, ln, ["staatliches", "alfa-slab-one", "black-ops-one", "bungee"][LINES.find(ln) % 4], Signs.at(g, .55, 1.36, .08), minf(.62, 4.0 / Glyphs.width(ln, ["staatliches", "alfa-slab-one", "black-ops-one", "bungee"][LINES.find(ln) % 4])), Glyphs.Coat.new(ink, kk, .0, kk, "worn", .5)); ar.sg.near.lines.pop_back()
+		var e := Signs.wall(p + Vector3(s * 3.1, 0, 0), Vector3(s, 0, 0)); d.slab(e, Vector3(-1.3, 0, .0), Vector3(1.3, 2.55, .04), k.darkened(.12)); d.slab(e, Vector3(-.02, .1, .03), Vector3(.02, 2.45, .05), k.darkened(.45))
+		for x: float in [-.85, -.3, .3, .85]: d.slab(e, Vector3(x - .035, .1, .04), Vector3(x + .035, 2.45, .11), Mesher.col("c9c4d0")); d.slab(e, Vector3(x - .10, 1.0, .10), Vector3(x + .10, 1.14, .15), Mesher.col(DARKC))
 
 
 func _docks(m: Mesher, d: Mesher, o: Vector3) -> void:
@@ -609,11 +763,15 @@ func _docks(m: Mesher, d: Mesher, o: Vector3) -> void:
 		var w := 24.0; var dd := 40.0; var k: String = ar.pick(["a94f3e", "6f86b0", "c9a45a", "7f9a8a"])
 		m.box(q, Vector3(w, 10, dd), Mesher.col(k), 4, .3, Mesher.col(ROOF), true)
 		for t in 3: m.gable(q + Vector3(0, 10, -dd * .33 + t * dd * .33), Vector3(w, 4, dd * .33), Mesher.col("8fa4ac"), Mesher.col(k))
+		var g := Transform3D(Basis(), q + Vector3(0, 0, dd * .5)); m.slab(g, Vector3(-w * .5, 0, .0), Vector3(w * .5, 10.2, .1), Mesher.col(k)); ar._wall_name(Signs.at(g, 0, 7.6, .1), w - 2, 3.6, ar.names.firm())
+		ar.fr.yard(d, Arch.side(q, w, dd, "n"), w); var sd := Arch.side(q, w, dd, "w" if i == 0 else "e")
+		if _rng.randf() < .6: ar.sg.mural(Signs.at(sd, dd * (.24 if i == 0 else -.24), .1, .02), 15.0, 9.4, ar.names.motto(), [["anchor", "fish", "gull", "bolt"][_rng.randi() % 4], ["star", "wrench", "heart", "eye"][_rng.randi() % 4], ["sun", "moon", "leaf", "crown"][_rng.randi() % 4]])
+		for t in 2: ar.fr._shutter(d, Signs.at(g, (t - .5) * 11, 0, .1), -1.0, 8.6, 4.6, Signs.PAINT[_rng.randi() % Signs.PAINT.size()])
 	for i in 9:
 		var h := _rng.randi() % 2
 		var kk: String = ar.pick(["d9483b", "3a7ca5", "f2b632", "5f8f4a", "e87f3a"])
 		for t in h + 1:
-			m.box(p + Vector3(-28 + i * 7, t * 2.6, 26), Vector3(6.2, 2.55, 2.6), Mesher.col(kk), -1, 0, Mesher.col(kk).lightened(.1), true)
+			var at_ := p + Vector3(-28 + i * 7, t * 2.6, 26); m.box(at_, Vector3(6.2, 2.55, 2.6), Mesher.col(kk), -1, 0, Mesher.col(kk).lightened(.1), true); _container(d, at_, kk)
 	for i in 5: scatter.add("barrel", o + Vector3(-30 + i * 1.1, .15, 17), i * 30); 
 	for i in 4: scatter.add("crate", o + Vector3(22 + i * 2, .15, 18), i * 20)
 	if _rng.randf() < .5: d.put("tank", p + Vector3(28, 0, -26), 0, 1.6)

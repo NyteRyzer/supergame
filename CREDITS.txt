@@ -5,6 +5,17 @@ Base models  City, science-fiction, character and animation libraries by Quatern
              rebuilt, recoloured and combined with models made for this game
 Lettering    Bangers, copyright the Bangers project authors, SIL Open Font License 1.1
              Comic Neue, copyright the Comic Neue project authors, SIL Open Font License 1.1
+Sign lettering
+             Under the SIL Open Font License 1.1, copyright their project authors: Abril Fatface,
+             Alfa Slab One, Audiowide, Black Ops One, Bungee, Bungee Inline, Bungee Shade, Chango,
+             Creepster, Ewert, Fascinate, Faster One, Holtwood One SC, Kaushan Script, Knewave,
+             Leckerli One, Lily Script One, Limelight, Lobster, Metal Mania, Modak, Monoton, Mystery
+             Quest, Oleo Script, Pacifico, Pirata One, Press Start 2P, Racing Sans One, Rammetto
+             One, Righteous, Rye, Sancreek, Shrikhand, Spicy Rice, Staatliches, Stardos Stencil,
+             Titan One, Trade Winds, Vast Shadow.
+             Under the Apache License 2.0, copyright their authors: Chewy, Luckiest Guy, Permanent
+             Marker, Slackey, Special Elite, Ultra, Yellowtail.
+             (https://www.apache.org/licenses/LICENSE-2.0)
 Music, sound effects, faces, suits, signs and the city itself were made for this game.
 
-The full font licences are in assets/fonts in the source, and at https://openfontlicense.org
+The full font licences are in assets/fonts and tools/fonts in the source, and at https://openfontlicense.org
