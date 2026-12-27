@@ -121,15 +121,17 @@ jobs:
           name: Highrise-builds
           path: build/Highrise-*.*
 
-      # A release that is already there keeps its files. Android only updates an app when the new file is
-      # signed with the same key, and the one made above is new every time unless the secrets are set.
+      # A release that already has files keeps them. Android only updates an app when the new file is signed
+      # with the same key, and the one made above is new every time unless the secrets are set.
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            echo "$GITHUB_REF_NAME is already published, leaving its files alone."
-          else
+          if ! files=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets | length'); then
             gh release create "$GITHUB_REF_NAME" build/Highrise-*.* --title "Highrise: Double Life ${GITHUB_REF_NAME#v}" --generate-notes
+          elif [ "$files" = 0 ]; then
+            gh release upload "$GITHUB_REF_NAME" build/Highrise-*.*
+          else
+            echo "$GITHUB_REF_NAME already has $files files, leaving them alone."
           fi
