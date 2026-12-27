@@ -1,0 +1,37 @@
+{
+  "start_money": 220,
+  "clock": {"seconds_per_hour": 48.0, "start_hour": 8.0},
+  "fine": {"amount": 20, "grace": 5.0, "recheck": 9.0, "see_range": 42.0, "see_angle": 75.0, "hear_range": 7.0},
+  "homes": {
+    "farmhouse": {"name": "Ma and Pa's place", "rent": 0, "where": "Tamarack, 3 km out", "perk": "Free. Home cooking heals you fully and patches the suit a little.", "patch": 0.35, "place": "farmhouse"},
+    "studio": {"name": "Studio at Fulton Arms", "rent": 45, "where": "South side", "perk": "Small, but ten minutes from everything.", "patch": 0.15, "place": "studio"},
+    "loft": {"name": "Cannery Loft", "rent": 120, "where": "Downtown", "perk": "Sewing corner: suit repairs cost a third less.", "patch": 0.25, "repair_off": 0.34, "place": "loft"},
+    "penthouse": {"name": "Penthouse at The Larkspur", "rent": 350, "where": "Downtown, 47th floor", "perk": "Roof access. Repairs at half price, and you start each day with full Load.", "patch": 0.5, "repair_off": 0.5, "place": "penthouse"}
+  },
+  "bus": {"fare": 8, "minutes": 40},
+  "paths": {
+    "star": {"name": "Daily Star", "line": "Report the news by day. Make it by night.", "bounty": 0.3},
+    "college": {"name": "Metro University", "line": "Classes, exams and a cape in the laundry.", "bounty": 0.3},
+    "hero": {"name": "Full-time hero", "line": "Paid per rescue by the city's emergency fund.", "bounty": 1.0}
+  },
+  "star": {"open": 8.0, "deadline": 17.0, "photo": 70, "headline": 60, "bonus_front_page": 60, "trust_start": 60},
+  "college": {"open": 8.0, "close": 18.0, "stipend": 90, "quiz_len": 4, "exam_every": 5},
+  "incidents": {
+    "mugging": {"name": "Mugging", "bounty": 90, "xp": 60, "time": 110, "weight": 3},
+    "robbery": {"name": "Bank robbery", "bounty": 220, "xp": 140, "time": 170, "weight": 2},
+    "getaway": {"name": "Getaway car", "bounty": 180, "xp": 120, "time": 100, "weight": 2},
+    "fire": {"name": "Tower fire", "bounty": 240, "xp": 150, "time": 170, "weight": 2},
+    "bus": {"name": "Runaway bus", "bounty": 200, "xp": 130, "time": 75, "weight": 2},
+    "scaffold": {"name": "Falling scaffold", "bounty": 170, "xp": 120, "time": 80, "weight": 2},
+    "machine": {"name": "Rogue machine", "bounty": 420, "xp": 260, "time": 240, "weight": 1}
+  },
+  "hero": {
+    "hp": 100, "regen": 7.0, "regen_delay": 4.0, "load_max": 100,
+    "walk": 3.4, "run": 8.0, "superspeed": 34.0, "jump": 11.0,
+    "fly": 24.0, "fly_fast": 72.0, "boost": 175.0,
+    "light": 14, "heavy": 34, "slam": 45, "wave": 30, "wave_cost": 25, "slam_cost": 20, "boost_cost": 12
+  },
+  "levels": {"base": 120, "growth": 1.32, "max": 20, "hp": 8, "damage": 0.06, "speed": 0.02},
+  "suit": {"wear_per_damage": 0.0042, "repair_base": 40, "repair_rate": 0.22},
+  "knockout_bill": 35
+}

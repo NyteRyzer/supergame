@@ -17,6 +17,7 @@ const SKY := [
 
 var city: City
 var town: Tamarack
+var wilds: Wilds
 var scatter: Scatter
 var env: Environment
 var sun: DirectionalLight3D
@@ -37,6 +38,8 @@ func build(progress: Callable) -> void:
 	await city.build(scatter, func(p: float) -> void: await progress.call(.08 + p * .72))
 	town = Tamarack.new(); add_child(town)
 	town.build(scatter)
+	wilds = Wilds.new(); add_child(wilds)
+	wilds.build(scatter)
 	await progress.call(.88)
 	_forest()
 	scatter.finish()
@@ -116,7 +119,7 @@ func set_inside(on: bool) -> void:
 
 
 func visible_outside(on: bool) -> void:
-	for n in [city, town, scatter, get_node_or_null("Land"), get_node_or_null("Far")]:
+	for n in [city, town, wilds, scatter, get_node_or_null("Land"), get_node_or_null("Far")]:
 		if n: n.visible = on
 
 
@@ -126,7 +129,9 @@ func _land() -> void:
 	var g1 := Color("8fb85f"); var g2 := Color("a9c46a"); var g3 := Color("6f9f5a"); var gold := Color("d8b45a"); var rock := Color("a39a9a"); var sand := Color("e6d0a0")
 	var ns := FastNoiseLite.new(); ns.seed = 3; ns.frequency = .012
 	for j in Plan.hh - 1:
+		if j % 40 == 39: holder.add_child(m.node()); m = Mesher.new()
 		for i in Plan.hw - 1:
+			if i > 0 and i % 57 == 0 and m.v.size() > 20000: holder.add_child(m.node()); m = Mesher.new()
 			var x := Plan.TX0 + i * Plan.TS; var z := Plan.TZ0 + j * Plan.TS
 			var a := Vector3(x, Plan.heights[j * Plan.hw + i], z); var b := Vector3(x + Plan.TS, Plan.heights[j * Plan.hw + i + 1], z)
 			var c := Vector3(x, Plan.heights[(j + 1) * Plan.hw + i], z + Plan.TS); var d := Vector3(x + Plan.TS, Plan.heights[(j + 1) * Plan.hw + i + 1], z + Plan.TS)
@@ -137,15 +142,15 @@ func _land() -> void:
 				var v := ns.get_noise_2d(cen.x, cen.z)
 				var k := g1 if v < .12 else g2
 				if v < -.25: k = g3
-				k = k.lerp(gold, smoothstep(-1500.0, -2500.0, cen.x) * (.75 if v > -.1 else .4))
+				k = k.lerp(gold, smoothstep(-2800.0, -5000.0, cen.x) * (.75 if v > -.1 else .4))
 				if nn.y < .80: k = rock
 				if cen.y < -.7: k = sand
 				k.a = 1.0
 				m.tri(p[0], p[1], p[2], nn, k)
 	holder.add_child(m.node())
 	var w := MeshInstance3D.new()
-	var pm := PlaneMesh.new(); pm.size = Vector2(16000, 16000); pm.subdivide_width = 20; pm.subdivide_depth = 20
-	w.mesh = pm; w.position = Vector3(-1000, Plan.SEA, 0)
+	var pm := PlaneMesh.new(); pm.size = Vector2(22000, 22000); pm.subdivide_width = 24; pm.subdivide_depth = 24
+	w.mesh = pm; w.position = Vector3(-2500, Plan.SEA, 0)
 	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); w.material_override = wm
 	holder.add_child(w)
 
@@ -154,15 +159,19 @@ func _forest() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 905
 	var ns := FastNoiseLite.new(); ns.seed = 44; ns.frequency = .006
 	var n := 0
-	while n < 1500:
-		var x := rng.randf_range(-3500, -640); var z := rng.randf_range(-640, 640)
+	while n < 7000:
+		var x := rng.randf_range(-6300, -980); var z := rng.randf_range(-1150, 1150)
 		if absf(z - Plan.HIGHWAY_Z) < 17.0 or ns.get_noise_2d(x, z) < -.08: 
 			n += 1; continue
 		if Vector2(x - Plan.TOWN.x, z - Plan.TOWN.z).length() < 205.0: n += 1; continue
 		var y := Plan.ground(x, z)
 		if y < .2 and Plan.in_town(Vector3(x, 0, z)): n += 1; continue
+		if y < .1 and x > -1500.0: n += 1; continue
 		if y < -.5: n += 1; continue
-		var west := clampf((-900.0 - x) / 1800.0, 0.0, 1.0)
+		var pad := false
+		for q: Array in Plan.PADS: pad = pad or Vector2(x - q[0], z - q[1]).length() < q[2]
+		if pad: n += 1; continue
+		var west := clampf((-1800.0 - x) / 3000.0, 0.0, 1.0)
 		var kind := "pine_a"
 		var r := rng.randf()
 		if r < .35: kind = "pine_b"
@@ -177,17 +186,17 @@ func _horizon() -> void:
 	var m := Mesher.new(); var rng := RandomNumberGenerator.new(); rng.seed = 12
 	for i in 34:
 		var a := lerpf(PI * .62, PI * 1.38, i / 33.0)
-		var r := rng.randf_range(2300, 2900)
-		var p := Vector3(-1900 + cos(a) * r * 1.05, -10, sin(a) * r * .72)
-		var h := rng.randf_range(190, 430); var w := rng.randf_range(260, 460)
+		var r := rng.randf_range(2500, 3100)
+		var p := Vector3(-4400 + cos(a) * r * 1.0, -10, sin(a) * r * .82)
+		var h := rng.randf_range(240, 560); var w := rng.randf_range(320, 560)
 		m.prism(p, Mesher.ngon(7, w, rng.randf() * 3), h, Mesher.col("7f8fae"), -1, 0, Color(0, 0, 0, 0), .06)
 		m.prism(p + Vector3(0, h * .72, 0), Mesher.ngon(7, w * .36, 0), h * .30, Mesher.col("f1f3ee"), -1, 0, Color(0, 0, 0, 0), .05)
 	for s in 2:
 		for i in 46:
 			var t := rng.randf_range(-1, 1)
-			var p := Vector3(t * 1500, -2, 2000 + absf(t) * 300) if s == 0 else Vector3(2100 + absf(t) * 260, -2, t * 1300)
+			var p := Vector3(t * 1900, -2, 2900 + absf(t) * 300) if s == 0 else Vector3(3100 + absf(t) * 260, -2, t * 1700)
 			m.box(p, Vector3(rng.randf_range(40, 90), rng.randf_range(30, 60) + 170 * pow(1 - absf(t), 2) * rng.randf(), rng.randf_range(40, 90)), Mesher.col(["7f9fb8", "9fb4c0", "8a86ae", "b8a8a8"][i % 4]), 1, rng.randf())
-		m.box(Vector3(0, -8, 2080) if s == 0 else Vector3(2180, -8, 0), Vector3(3600, 9, 420) if s == 0 else Vector3(420, 9, 3000), Mesher.col("7f9f7a"))
+		m.box(Vector3(0, -8, 2980) if s == 0 else Vector3(3180, -8, 0), Vector3(4600, 9, 460) if s == 0 else Vector3(460, 9, 3900), Mesher.col("7f9f7a"))
 	holder.add_child(m.node())
 
 

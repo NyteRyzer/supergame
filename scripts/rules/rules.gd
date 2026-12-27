@@ -1,0 +1,153 @@
+class_name Rules
+## Every number and rule in the game as plain functions: no nodes, no signals, no engine state.
+## A port to another engine only needs this file and data/balance.json.
+
+static var _b: Dictionary
+static var _s: Dictionary
+
+
+static func bal() -> Dictionary:
+	if _b.is_empty():
+		_b = JSON.parse_string(FileAccess.get_file_as_string("res://data/balance.json"))
+	return _b
+
+
+static func suits() -> Dictionary:
+	if _s.is_empty():
+		_s = JSON.parse_string(FileAccess.get_file_as_string("res://data/suits.json"))
+	return _s
+
+
+# ------------------------------------------------------------------ the mask rule
+## $20 each time powers are used without the mask on, and only if a pedestrian saw it.
+## since is the time in seconds since the last citation.
+static func fine_due(masked: bool, seen_by: int, since: float) -> int:
+	if masked or seen_by <= 0 or since < bal().fine.grace:
+		return 0
+	return int(bal().fine.amount)
+
+
+## Could a pedestrian at p, facing dir, see something at target? Line of sight is checked separately.
+static func in_view(p: Vector3, dir: Vector3, target: Vector3) -> bool:
+	var f: Dictionary = bal().fine
+	var to := target - p
+	var d := to.length()
+	if d <= f.hear_range: return true
+	if d > f.see_range: return false
+	# people notice things overhead, so only the flat direction matters
+	var a := Vector2(dir.x, dir.z); var b := Vector2(to.x, to.z)
+	if b.length() < 2.0 or a.length() < .001: return true
+	return rad_to_deg(absf(a.angle_to(b))) <= f.see_angle
+
+
+# ------------------------------------------------------------------ money
+static func rent(home: String) -> int:
+	return int(bal().homes[home].rent)
+
+
+## Pay for an incident. grade runs 0..1.
+static func bounty(kind: String, grade: float, path: String) -> int:
+	var base: float = bal().incidents[kind].bounty
+	return int(roundf(base * bal().paths[path].bounty * (.6 + .6 * clampf(grade, 0, 1))))
+
+
+## 0..1 from the share of people safe, how fast, and how badly you were knocked about.
+static func incident_grade(saved: float, time_left: float, hurt: float) -> float:
+	return clampf(saved * .55 + clampf(time_left, 0, 1) * .3 + (1.0 - clampf(hurt, 0, 1)) * .15, 0, 1)
+
+
+static func letter(g: float) -> String:
+	return "A+" if g >= .95 else "A" if g >= .85 else "B" if g >= .7 else "C" if g >= .5 else "D"
+
+
+static func shift_pay(photo: float, headline: float, hour: float) -> int:
+	var s: Dictionary = bal().star
+	var p: float = s.photo * clampf(photo, 0, 1) + s.headline * clampf(headline, 0, 1)
+	if photo >= .8 and headline >= .8: p += s.bonus_front_page
+	if hour > s.deadline: p *= .5
+	return int(roundf(p))
+
+
+static func gpa(marks: Array) -> float:
+	if marks.is_empty(): return 0.0
+	var t := 0.0
+	for m: float in marks: t += m
+	return t / marks.size() * 4.0
+
+
+static func stipend(marks: Array) -> int:
+	return int(roundf(bal().college.stipend * gpa(marks.slice(-8)) / 4.0))
+
+
+# ------------------------------------------------------------------ suits
+static func repair_cost(wear: float, suit: String, home: String) -> int:
+	if wear < .01: return 0
+	var s: Dictionary = bal().suit
+	var price: float = suits().suits[suit].price
+	var off: float = bal().homes[home].get("repair_off", 0.0)
+	return int(ceilf((s.repair_base + price * s.repair_rate) * wear * (1.0 - off)))
+
+
+static func can_buy(money: int, price: int) -> bool:
+	return money >= price
+
+
+# ------------------------------------------------------------------ progress
+static func xp_for(level: int) -> int:
+	var l: Dictionary = bal().levels
+	return int(l.base * pow(l.growth, level - 1))
+
+
+## Total experience to [level, into this level, needed for the next].
+static func level_of(xp: int) -> Array:
+	var lv := 1
+	while lv < int(bal().levels.max) and xp >= xp_for(lv):
+		xp -= xp_for(lv); lv += 1
+	return [lv, xp, xp_for(lv)]
+
+
+static func max_hp(level: int) -> float:
+	return bal().hero.hp + (level - 1) * bal().levels.hp
+
+
+static func damage(base: float, level: int) -> float:
+	return base * (1.0 + (level - 1) * bal().levels.damage)
+
+
+static func top_speed(base: float, level: int) -> float:
+	return base * (1.0 + (level - 1) * bal().levels.speed)
+
+
+# ------------------------------------------------------------------ the day
+static func clock_text(h: float) -> String:
+	var hh := int(h) % 24; var m := int((h - floorf(h)) * 60.0)
+	m -= m % 5
+	return "%d:%02d %s" % [12 if hh % 12 == 0 else hh % 12, m, "AM" if hh < 12 else "PM"]
+
+
+static func weekday(day: int) -> String:
+	return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][(day - 1) % 7]
+
+
+## How busy the pavements are, 0..1.
+static func crowd(h: float) -> float:
+	if h < 5.0 or h >= 23.5: return .15
+	if h < 7.0: return .4
+	if h < 9.5 or (h >= 12 and h < 13.5) or (h >= 16.5 and h < 19): return 1.0
+	if h < 21.0: return .75
+	return .4
+
+
+## Weighted pick of the next incident. r is 0..1; recent kinds are skipped.
+static func pick_incident(r: float, recent: Array, heroics: int) -> String:
+	var t := 0.0; var pool := {}
+	for k: String in bal().incidents:
+		if k in recent: continue
+		if k == "machine" and heroics < 3: continue
+		if k == "robbery" and heroics < 1: continue
+		pool[k] = float(bal().incidents[k].weight); t += pool[k]
+	r *= t
+	for k: String in pool:
+		r -= pool[k]
+		if r <= 0: return k
+	return "mugging"

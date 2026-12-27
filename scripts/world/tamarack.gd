@@ -66,26 +66,26 @@ func _strip(m: Mesher, a: Vector3, b: Vector3, w: float, k: Color, y: float) -> 
 func _roads(m: Mesher) -> void:
 	var tar := Mesher.col("6a6480"); var walk := Mesher.col("d9cdb6", Mesher.PAVE); var dirt := Mesher.col("c9a677")
 	# highway from the city, through town, to the hills
-	var x := -590.0
-	while x > -3190.0:
+	var x := -940.0
+	while x > -5790.0:
 		var x2 := x - 60.0
-		if not (x < -2800.0 and x2 > -2880.0): _strip(m, Vector3(x, 0, 44), Vector3(x2, 0, 44), 11.0, tar, .05)
+		if not (x < -5400.0 and x2 > -5480.0): _strip(m, Vector3(x, 0, 44), Vector3(x2, 0, 44), 11.0, tar, .05)
 		x = x2
-	x = -596.0
-	while x > -3180.0:
-		if x > -2810.0 or x < -2868.0: _strip(m, Vector3(x, 0, 44), Vector3(x - 4.5, 0, 44), .28, Mesher.col("f2c24a"), .08)
+	x = -946.0
+	while x > -5780.0:
+		if x > -5410.0 or x < -5468.0: _strip(m, Vector3(x, 0, 44), Vector3(x - 4.5, 0, 44), .28, Mesher.col("f2c24a"), .08)
 		x -= 11.0
 	for s: float in [-1.0, 1.0]: _strip(m, T + Vector3(125, 0, s * 7.6), T + Vector3(-140, 0, s * 7.6), 4.2, walk, .07)
-	_strip(m, Vector3(-3000, 0, 38), Vector3(-3000, 0, -76), 6.5, dirt, .06)          # Maple Lane, to the lake
-	_strip(m, Vector3(-3000, 0, 50), Vector3(-3000, 0, 146), 7.5, tar, .06)
-	_strip(m, Vector3(-3130, 0, 114), Vector3(-2905, 0, 114), 6.5, tar, .055)         # Mill Road
-	_strip(m, Vector3(-3003, 0, -62), Vector3(-3118, 0, -62), 4.5, dirt, .06)
-	_strip(m, Vector3(-2997, 0, -20), Vector3(-2872, 0, -20), 4.5, dirt, .06)
-	for i in 14:
-		var px := -640.0 - i * 160.0
+	_strip(m, Vector3(-5600, 0, 38), Vector3(-5600, 0, -76), 6.5, dirt, .06)          # Maple Lane, to the lake
+	_strip(m, Vector3(-5600, 0, 50), Vector3(-5600, 0, 146), 7.5, tar, .06)
+	_strip(m, Vector3(-5730, 0, 114), Vector3(-5505, 0, 114), 6.5, tar, .055)         # Mill Road
+	_strip(m, Vector3(-5603, 0, -62), Vector3(-5718, 0, -62), 4.5, dirt, .06)
+	_strip(m, Vector3(-5597, 0, -20), Vector3(-5472, 0, -20), 4.5, dirt, .06)
+	for i in 28:
+		var px := -990.0 - i * 160.0
 		for k in 2: scatter.add("lamp", Vector3(px - k * 80, 0, 44 + (7.5 if k == 0 else -7.5)), 0 if k == 0 else 180)
 	# road signs
-	for s: Array in [[-700.0, "TAMARACK 2 MI", 52.6, 90.0], [-2700.0, "METRO CITY 2 MI", 35.4, -90.0]]:
+	for s: Array in [[-1080.0, "TAMARACK 3 MI", 52.6, 90.0], [-5300.0, "METRO CITY 3 MI", 35.4, -90.0]]:
 		for k: float in [-1.0, 1.0]: m.box(Vector3(s[0], 0, s[2] + k * 2.2), Vector3(.25, 5.4, .25), Mesher.col("8d8794"))
 		m.box(Vector3(s[0], 3.6, s[2]), Vector3(.22, 2.2, 7.2), Mesher.col("2f7a5a")); m.box(Vector3(s[0], 3.5, s[2]), Vector3(.16, 2.4, 7.4), Mesher.col("f7f1e0"))
 		_text(s[1], Vector3(s[0] + signf(s[3]) * .14, 4.7, s[2]), s[3], 1.05, "fffdf4")
@@ -135,38 +135,38 @@ func _main_street(m: Mesher, d: Mesher) -> void:
 
 
 func _bridge(m: Mesher) -> void:
-	var c := Vector3(-2838, 0, 44); var red := Mesher.col("b03a34"); var beam := Mesher.col("6b4634")
-	m.box(c + Vector3(0, -.35, 0), Vector3(54, .42, 10), beam, -1, 0, Mesher.col("a8683f"))
+	var c := Vector3(-5438, 0, 44); var red := Mesher.col("b03a34"); var beam := Mesher.col("6b4634")
+	m.box(c + Vector3(0, -.35, 0), Vector3(78, .42, 10), beam, -1, 0, Mesher.col("a8683f"))
 	for s: float in [-1.0, 1.0]:
-		m.box(c + Vector3(0, .05, s * 5), Vector3(52, 1.3, .4), red, -1, 0, Color(0, 0, 0, 0), true)
-		m.box(c + Vector3(0, 4.4, s * 5), Vector3(52, 1.2, .4), red)
-		for i in 9: m.box(c + Vector3(-25.6 + i * 6.4, .05, s * 5), Vector3(.7, 5.4, .7), beam)
-		m.box(c + Vector3(s * 26, 4.6, 0), Vector3(.5, 1.2, 10.4), red)
-		for k in 3: m.box(c + Vector3(-12 + k * 12, -7, s * 3.4), Vector3(1.6, 6.8, 1.6), Mesher.col("8d8794"))
-	m.gable(c + Vector3(0, 5.6, 0), Vector3(54, 3.4, 12), Mesher.col("5b5470"), red)
-	m.solids.append([Transform3D(Basis(), c + Vector3(0, 7, 0)), Vector3(54, 2.4, 11)])
-	m.quad(c + Vector3(-27, 5.6, -6), c + Vector3(27, 5.6, -6), c + Vector3(27, 5.6, 6), c + Vector3(-27, 5.6, 6), Vector3.DOWN, beam)
-	for s: float in [-1.0, 1.0]: _decal("res://assets/textures/raven_crest.png", c + Vector3(s * 27.08, 7.0, 0), s * 90.0, Vector2(2.2, 2.2))
-	_text("WELCOME TO TAMARACK", c + Vector3(26.35, 5.2, 0), 90, .95, "fff3dc")
-	_text("COME BACK SOON", c + Vector3(-26.35, 5.2, 0), -90, .95, "fff3dc")
+		m.box(c + Vector3(0, .05, s * 5), Vector3(76, 1.3, .4), red, -1, 0, Color(0, 0, 0, 0), true)
+		m.box(c + Vector3(0, 4.4, s * 5), Vector3(76, 1.2, .4), red)
+		for i in 13: m.box(c + Vector3(-37.6 + i * 6.27, .05, s * 5), Vector3(.7, 5.4, .7), beam)
+		m.box(c + Vector3(s * 38, 4.6, 0), Vector3(.5, 1.2, 10.4), red)
+		for k in 3: m.box(c + Vector3(-18 + k * 18, -7, s * 3.4), Vector3(1.6, 6.8, 1.6), Mesher.col("8d8794"))
+	m.gable(c + Vector3(0, 5.6, 0), Vector3(78, 3.4, 12), Mesher.col("5b5470"), red)
+	m.solids.append([Transform3D(Basis(), c + Vector3(0, 7, 0)), Vector3(78, 2.4, 11)])
+	m.quad(c + Vector3(-39, 5.6, -6), c + Vector3(39, 5.6, -6), c + Vector3(39, 5.6, 6), c + Vector3(-39, 5.6, 6), Vector3.DOWN, beam)
+	for s: float in [-1.0, 1.0]: _decal("res://assets/textures/raven_crest.png", c + Vector3(s * 39.08, 7.0, 0), s * 90.0, Vector2(2.2, 2.2))
+	_text("WELCOME TO TAMARACK", c + Vector3(38.35, 5.2, 0), 90, .95, "fff3dc")
+	_text("COME BACK SOON", c + Vector3(-38.35, 5.2, 0), -90, .95, "fff3dc")
 
 
 func _mill(m: Mesher, d: Mesher) -> void:
-	var c := Vector3(-2870, 0, -4); var wood := Mesher.col("a8683f")
+	var c := Vector3(-5470, 0, -4); var wood := Mesher.col("a8683f")
 	m.box(c, Vector3(17, 8, 22), wood, -1, 0, Mesher.col("5b5470"), true)
 	m.gable(c + Vector3(0, 8, 0), Vector3(18.4, 6, 23), Mesher.col("8f3b34"), wood, false)
 	for i in 9: d.box(c + Vector3(-8.5 + i * 2.12, 0, 11.03), Vector3(.12, 8, .06), Mesher.col("7a4a2e"))
 	for i in 3: d.box(c + Vector3(8.56, 2.4, -7 + i * 6.5), Vector3(.1, 2.2, 1.8), Mesher.col("8fd3e0", Mesher.GLASS)); 
 	d.box(c + Vector3(0, 0, 11.1), Vector3(5, 5, .1), Mesher.col("7a4a2e"))
 	_text("TAMARACK SAWMILL", c + Vector3(0, 6.6, 11.2), 0, 1.1, "fff3dc")
-	_wheel = Mesher.prop_node("millwheel"); _wheel.position = Vector3(-2859.4, 1.3, -4); _wheel.rotation_degrees.y = 90; add_child(_wheel)
+	_wheel = Mesher.prop_node("millwheel"); _wheel.position = Vector3(-5459.4, 1.3, -4); _wheel.rotation_degrees.y = 90; add_child(_wheel)
 	for i in 3:
 		for k in 4 - i: m.prism(c + Vector3(-15 + k * 1.3 + i * .65, .6 + i * 1.1, 4), Mesher.ngon(8, .6), .1, wood)
 		for k in 4 - i: m.box(c + Vector3(-15 + k * 1.3 + i * .65, i * 1.15, 0), Vector3(1.15, 1.1, 9), Mesher.col("9a6a3f"), -1, 0, Mesher.col("c98a5a"), true)
 
 
 func _school(m: Mesher, d: Mesher) -> void:
-	var c := Vector3(-3000, 0, 172); var k := Mesher.col("b8604a"); var cream := Mesher.col("efe0c2")
+	var c := Vector3(-5600, 0, 172); var k := Mesher.col("b8604a"); var cream := Mesher.col("efe0c2")
 	m.box(c, Vector3(76, 9, 24), k, 3, .85, Mesher.col("77708c"), true)
 	m.box(c + Vector3(0, 0, -11), Vector3(20, 13, 8), cream, 0, .2, Mesher.col("77708c"), true)
 	m.gable(c + Vector3(0, 13, -11), Vector3(20.6, 4, 9), Mesher.col("4a4460"), cream, false)
@@ -176,11 +176,11 @@ func _school(m: Mesher, d: Mesher) -> void:
 	_text("TAMARACK HIGH", c + Vector3(0, 5.4, -15.2), 180, 1.5, "fff3dc")
 	_decal("res://assets/textures/raven_crest.png", c + Vector3(0, 9.6, -15.2), 180, Vector2(5.4, 5.4))
 	# the bronze raven out front
-	m.prism(Vector3(-3000, 0, 143), Mesher.ngon(8, 2.0), 1.5, Mesher.col("cfc6b8"), -1, 0, Color(0, 0, 0, 0), .8, true)
-	var r := Mesher.prop_node("raven"); r.scale = Vector3.ONE * 1.9; r.position = Vector3(-3000, 1.5, 143); add_child(r)
-	_text("HOME OF THE RAVENS", Vector3(-3000, .8, 141.2), 180, .55, "ffd35c")
+	m.prism(Vector3(-5600, 0, 143), Mesher.ngon(8, 2.0), 1.5, Mesher.col("cfc6b8"), -1, 0, Color(0, 0, 0, 0), .8, true)
+	var r := Mesher.prop_node("raven"); r.scale = Vector3.ONE * 1.9; r.position = Vector3(-5600, 1.5, 143); add_child(r)
+	_text("HOME OF THE RAVENS", Vector3(-5600, .8, 141.2), 180, .55, "ffd35c")
 	# football field
-	var f := Vector3(-3098, 0, 190)
+	var f := Vector3(-5698, 0, 190)
 	m.box(f + Vector3(0, .0, 0), Vector3(44, .07, 76), Mesher.col("5f9a4a"))
 	for i in 11: m.box(f + Vector3(0, .03, -35 + i * 7), Vector3(42, .06, .3), Mesher.col("f7f1e0"))
 	for s: float in [-1.0, 1.0]:
@@ -191,7 +191,7 @@ func _school(m: Mesher, d: Mesher) -> void:
 
 
 func _water_tower(m: Mesher) -> void:
-	var c := Vector3(-2922, 0, 140); var k := Mesher.col("e9e4d6"); var leg := Mesher.col("8d8794")
+	var c := Vector3(-5522, 0, 140); var k := Mesher.col("e9e4d6"); var leg := Mesher.col("8d8794")
 	for i in 6:
 		var a := i * TAU / 6
 		m.prism(c + Vector3(cos(a) * 6, 0, sin(a) * 6), Mesher.ngon(6, .45), 22, leg)
@@ -226,16 +226,16 @@ func _houses(m: Mesher, d: Mesher) -> void:
 	var i := 0
 	for z: float in [6.0, -22.0, -46.0]:
 		for s: float in [-1.0, 1.0]:
-			_cottage(m, d, Vector3(-3000 + s * 17, 0, z), 90.0 if s < 0 else 270.0, ks[i % 7], rs[i % 4]); i += 1
-			scatter.add(["maple_a", "maple_b", "maple_c"][i % 3], Vector3(-3000 + s * 9, 0, z + 11), i * 61, 1.1)
-	for x: float in [-3120.0, -3098.0, -3076.0, -3052.0, -2968.0, -2946.0]:
+			_cottage(m, d, Vector3(-5600 + s * 17, 0, z), 90.0 if s < 0 else 270.0, ks[i % 7], rs[i % 4]); i += 1
+			scatter.add(["maple_a", "maple_b", "maple_c"][i % 3], Vector3(-5600 + s * 9, 0, z + 11), i * 61, 1.1)
+	for x: float in [-5720.0, -5698.0, -5676.0, -5652.0, -5568.0, -5546.0]:
 		_cottage(m, d, Vector3(x, 0, 96), 0, ks[i % 7], rs[i % 4]); i += 1
 		scatter.add(["maple_b", "maple_c", "pine_a"][i % 3], Vector3(x + 9.5, 0, 101), i * 61, 1.0)
 
 
 ## Ma and Pa's: the boathouse and repair shop at the end of the lane.
 func _home(m: Mesher, d: Mesher) -> void:
-	var c := Vector3(-3092, 0, -75.5); var wall := Mesher.col("5f8f9a"); var trim := Mesher.col("fbf4e4")
+	var c := Vector3(-5692, 0, -75.5); var wall := Mesher.col("5f8f9a"); var trim := Mesher.col("fbf4e4")
 	m.box(c, Vector3(15, 6.4, 11), wall, 3, .2, Mesher.col("8f3b34"), true)
 	m.gable(c + Vector3(0, 6.4, 0), Vector3(16.4, 5, 12.6), Mesher.col("8f3b34"), wall)
 	m.box(c + Vector3(-4.5, 6.4, 0), Vector3(1.4, 6.4, 1.4), Mesher.col("a94f3e", Mesher.BRICK))
@@ -254,13 +254,13 @@ func _home(m: Mesher, d: Mesher) -> void:
 	for i in 12: m.box(c + Vector3(3, .1, -7 - i * 2.4), Vector3(2.8, .2, 2.2), Mesher.col("a8683f"))
 	for i in 6:
 		for s: float in [-1.0, 1.0]: m.box(c + Vector3(3 + s * 1.4, -5, -8 - i * 4.8), Vector3(.28, 5.9, .28), Mesher.col("6b4634"))
-	var b := Mesher.prop_node("boat"); b.position = Vector3(-3085.6, Plan.SEA - .05, -106); add_child(b); b.name = "Boat"
+	var b := Mesher.prop_node("boat"); b.position = Vector3(-5685.6, Plan.SEA - .05, -106); add_child(b); b.name = "Boat"
 	for i in 6: scatter.add(["maple_a", "pine_a", "maple_b"][i % 3], c + Vector3(-16 - (i % 2) * 6, 0, 14 - i * 5), i * 71, 1.25)
-	scatter.add("mailbox", Vector3(-3083, 0, -60), 180); scatter.add("barrel", g + Vector3(-7.5, 0, 6)); scatter.add("crate", g + Vector3(8, 0, 5), 20)
+	scatter.add("mailbox", Vector3(-5683, 0, -60), 180); scatter.add("barrel", g + Vector3(-7.5, 0, 6)); scatter.add("crate", g + Vector3(8, 0, 5), 20)
 
 
 func _church(m: Mesher, d: Mesher) -> void:
-	var c := Vector3(-2898, 0, 84); var w := Mesher.col("fbf4e4")
+	var c := Vector3(-5498, 0, 84); var w := Mesher.col("fbf4e4")
 	m.box(c, Vector3(11, 7, 20), w, 3, .1, Mesher.col("4a4460"), true); m.gable(c + Vector3(0, 7, 0), Vector3(12, 6, 21), Mesher.col("4a4460"), w, false)
 	m.box(c + Vector3(0, 0, -11), Vector3(5, 15, 5), w, -1, 0, w, true); m.prism(c + Vector3(0, 15, -11), Mesher.ngon(4, 3.8, PI / 4), 9, Mesher.col("4a4460"), -1, 0, w, .02)
 	d.box(c + Vector3(0, 9.6, -13.55), Vector3(2.4, 2.4, .1), Mesher.col("fffaf0", Mesher.GLOW)); d.box(c + Vector3(0, 0, -13.55), Vector3(2, 3.4, .1), Mesher.col("7a5236"))

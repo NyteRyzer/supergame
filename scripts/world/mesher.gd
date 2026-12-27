@@ -122,6 +122,45 @@ func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1,
 		solids.append([Transform3D(Basis(), p + Vector3((lo.x + hi.x) * .5, h * .5, (lo.y + hi.y) * .5)), Vector3(sz.x * .92, h, sz.y * .92)])
 
 
+## Square bar between two points, for trusses, cables and braces.
+func beam(a: Vector3, b: Vector3, w: float, k: Color) -> void:
+	var d := (b - a).normalized()
+	var up := Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT
+	var sx := d.cross(up).normalized() * w * .5
+	var sy := sx.cross(d).normalized() * w * .5
+	for q: Array in [[sx, sy], [sy, -sx], [-sx, -sy], [-sy, sx]]:
+		var o: Vector3 = q[0]; var t: Vector3 = q[1]
+		quad(a + o - t, b + o - t, b + o + t, a + o + t, o.normalized(), k)
+		
+
+## Vertical-sided shape over a polygon whose radius and turn change with height: rings of [y, scale, turn].
+func lathe(p: Vector3, pts: PackedVector2Array, rings: Array, k: Color, style := -1, seed_ := 0.0, roof := Color(0, 0, 0, 0)) -> void:
+	for i in rings.size() - 1:
+		var r0: Array = rings[i]; var r1: Array = rings[i + 1]
+		var w := k
+		if style >= 0: w.a = FACADE
+		var run := 0.0
+		for j in pts.size():
+			var a := pts[j]; var b := pts[(j + 1) % pts.size()]
+			var a0 := (a * float(r0[1])).rotated(r0[2]); var b0 := (b * float(r0[1])).rotated(r0[2])
+			var a1 := (a * float(r1[1])).rotated(r1[2]); var b1 := (b * float(r1[1])).rotated(r1[2])
+			var pa := p + Vector3(a0.x, r0[0], a0.y); var pb := p + Vector3(b0.x, r0[0], b0.y)
+			var qa := p + Vector3(a1.x, r1[0], a1.y); var qb := p + Vector3(b1.x, r1[0], b1.y)
+			var l := a.distance_to(b)
+			var nn := (pb - pa).cross(qa - pa)
+			if nn.length() < .0001: nn = (pb - qa).cross(qb - qa)
+			quad(pa, pb, qb, qa, nn.normalized(), w, Vector2(run, p.y + r0[0]), Vector2(run + l, p.y + r1[0]), Vector2(style, seed_))
+			run += l
+	var top: Array = rings[-1]
+	if top[1] > .02:
+		var i0 := v.size(); var rk := roof if roof.a > 0.0 else k
+		for q in pts:
+			var t := (q * float(top[1])).rotated(top[2])
+			v.append(p + Vector3(t.x, top[0], t.y)); n.append(Vector3.UP); c.append(rk); uv.append(Vector2.ZERO); uv2.append(Vector2.ZERO)
+		for i in range(1, pts.size() - 1):
+			ix.append(i0); ix.append(i0 + i + 1); ix.append(i0 + i)
+
+
 static func ngon(sides: int, r: float, turn := 0.0, sq := 1.0) -> PackedVector2Array:
 	var o := PackedVector2Array()
 	for i in sides:
