@@ -37,6 +37,7 @@ func begin(fresh: bool) -> void:
 	else: Game.places.wake_at_home()
 	hero.rotation.y = hero.yaw
 	if fresh: eye.yaw = hero.yaw; eye.pitch = -.12
+	Game.hud.cool = .8        # the key that turned the last page is not a jump
 	eye.snap(); Game.save(); Sfx.music("day"); Coach.reset()
 	Game.grab_mouse()
 

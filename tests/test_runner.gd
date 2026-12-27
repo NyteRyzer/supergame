@@ -144,6 +144,12 @@ func _fights() -> void:
 		ok(kind + ": hidden crooks come out (%.0f m)" % far, i.foes.size() > 0 and far < 60.0); ok(kind + ": the fight is still on", d.now == i)
 		h.global_position += Vector3(0, 0, 400); await get_tree().physics_frame; await get_tree().physics_frame; ok(kind + ": leaving ends it", d.now == null)
 
+	h.global_position = Vector3(60, .3, 44); h.velocity = Vector3.ZERO; h.eye.yaw = -PI / 2; h.eye.pitch = 0.0
+	for kind: String in ["thug", "shell"]:
+		var f := Foe.spawn(main, kind, Vector3(66, 0, 44), PI / 2); await get_tree().physics_frame; f.freeze(3.0); ok(kind + ": enough cold freezes solid", f.state == Foe.ICE and is_instance_valid(f._iced))
+		var p := f.global_position; for k in 60: await get_tree().physics_frame
+		ok(kind + ": and stays put", f.global_position.distance_to(p) < .2); f.t = 6.0; await get_tree().physics_frame; await get_tree().physics_frame; ok(kind + ": then thaws", f.state != Foe.ICE); f.queue_free(); await get_tree().physics_frame
+
 
 func _street() -> void:
 	Game.playing = true; Game.director.enabled = false; Game.paused_clock = true; Game.s.tut = 9; var h := main.hero; h.global_position = Vector3(88, .3, 44); h.set_mode_walk(); h.suited = true; h.masked = false

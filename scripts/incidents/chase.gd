@@ -13,7 +13,8 @@ func begin() -> void:
 	if kind == "bus":
 		total = 12; note = "Get in front and hold %s to stop it with your hands" % Game.key("block")
 		# a long straight run along a street, from one side of town toward the other
-		var a := Vector2i(clampi(i, -Plan.NX, Plan.RIVER - 2), clampi(j, -Plan.NZ, Plan.NZ - 1)); var d := Vector2i(1, 0) if a.x < -2 else Vector2i(-1, 0)
+		var a := Vector2i(clampi(i, -Plan.NX, Plan.RIVER - 2), clampi(j, -Plan.NZ, Plan.NZ - 1)); if a.y == 1: a.y = 2 - 2 * (randi() % 2)      # not under the elevated tracks
+		var d := Vector2i(1, 0) if a.x < -2 else Vector2i(-1, 0)
 		var nd := Vector3(d.x, 0, 0); var side := Vector3(0, 0, d.x) * Traffic.LANE; var p := Vector3(Traffic._line(a.x), 0, Traffic._line(a.y)) + side
 		car = Game.traffic.add_car("bus", p, atan2(-nd.x, 0), Color.WHITE); car.set_meta("straight", true); car.top = 15.0
 		car.way = [p + nd * 1200.0]

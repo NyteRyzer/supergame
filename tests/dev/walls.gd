@@ -18,6 +18,7 @@ func _ready() -> void:
 					for q: Array in by[b]:
 						var inv: Transform3D = (q[0] as MeshInstance3D).global_transform.affine_inverse(); var r: Dictionary = (q[1] as TriangleMesh).intersect_ray(inv * a, (inv.basis * (z - a)).normalized())
 						if not r.is_empty(): vd = minf(vd, a.distance_to(q[0].global_transform * (r.position as Vector3)))
+					if OS.get_environment("AT") == "%d %d %d" % [b.x, b.y, s]: print("AT x %d h %.1f seen %.1f solid %.1f" % [k * 3 - 33, h, vd, pd])
 					var g := pd - vd
 					if absf(g) > .45: var key := "%s by %.1f" % ["seen first" if g > 0 else "solid first", snappedf(absf(g), .5)]; said[key] = said.get(key, []) + ["%d@%.0f" % [k * 3 - 33, h]]
 			if not said.is_empty(): n += 1; print("WALL %s %s side %d: %s" % [kd, b, s, said])

@@ -422,7 +422,7 @@ func midrise(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, fa
 		7:      # round-cornered moderne block
 			nm = names.firm()
 			var cut := minf(w, dd) * .28
-			m.prism(p, Mesher.chamfer(w, dd, cut), h, c, 5, s, col(ROOF), 1.0, true); m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, cut), 1.4, c.lightened(.2), -1, 0, col(ROOF), 1.03)
+			m.box(p, Vector3(w, 5.6, dd), c.lightened(.1), -1, 0, col(ROOF), true); m.prism(p + Vector3(0, 5.6, 0), Mesher.chamfer(w, dd, cut), h - 5.6, c, 5, s, col(ROOF), 1.0, true); m.prism(p + Vector3(0, h, 0), Mesher.chamfer(w, dd, cut), 1.4, c.lightened(.2), -1, 0, col(ROOF), 1.03)
 			m.box(p + out * (dd * .5 - .4), Vector3(2.4, h + 9, 2.4), c.lightened(.2)); blade(d, nm.get_slice(" ", 0).left(9), p + out * (dd * .5 + .4) + Vector3(0, h * .75, 0), out, DARKC, pick(["ffe07a", "9af0e0", "ff9a5a"]), 1.7)
 		8:      # little tower block
 			# shops need a wall behind them, and towers come in every shape

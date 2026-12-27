@@ -338,10 +338,14 @@ func _move(d: Vector3) -> void:
 	var p := global_position
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, .9, 0), p + Vector3(0, .9, 0) + d.normalized() * (reach + .35) + d, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty(): d = d.slide(hit.normal); d.y = 0
+	if not hit.is_empty(): d = d.slide(hit.normal) if hit.normal.length() > .5 else _outward(p) * d.length(); d.y = 0
 	p += d
 	if not c.has("fly"): p.y = _under(p)
 	global_position = p
+
+
+## Wedged inside something: the way back to open street.
+func _outward(p: Vector3) -> Vector3: var o := Director.street(p) - p; o.y = 0; return o.normalized()
 
 
 ## Floor below a point: the ground, or a roof if standing on one.
@@ -361,7 +365,8 @@ func _drift(dt: float) -> void:
 	if vel.length() > 3.0:
 		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + o, n + o + vel.normalized() * .5, 1))
 		if not hit.is_empty():
-			if absf(hit.normal.y) < .5:
+			if hit.normal.length() < .5: vel = Vector3.ZERO; n = p + _outward(p) * 6.0 * dt
+			elif absf(hit.normal.y) < .5:
 				if vel.length() > 10.0: Game.fx.word("land", hit.position + hit.normal, .9); Game.fx.puff(hit.position, 9, Color("d8cfc4"), .7, 5.0); Sfx.at("thud", p); hp -= 14.0 if not down else 0.0
 				vel = vel.bounce(hit.normal) * .35; n = p + hit.normal * .1
 	var g := _under(n)

@@ -560,8 +560,8 @@ func _museum(m: Mesher, d: Mesher, o: Vector3) -> void:
 	m.box(p, Vector3(66, .05, 66), Mesher.col("7fae62"))
 	for i in 5:       # five shells, like pages being turned
 		var t := i / 4.0; var x := -22.0 + i * 11.0; var r := 11.0 + sin(t * PI) * 9.0
-		m.lathe(p + Vector3(x, 0, -4), Mesher.ngon(10, r * .62, 0, 1.9), [[0.0, 1.0, 0.0], [r * .5, .92, 0.0], [r * .95, .66, 0.0], [r * 1.25, .18, 0.0]], w if i % 2 == 0 else Mesher.col("e0764a"))
-	m.solids.append([Transform3D(Basis(), p + Vector3(0, 6, -4)), Vector3(56, 12, 24)])
+		var sh := Mesher.ngon(10, r * .62, 0, 1.9); m.hull(p + Vector3(x, 0, -4), [[sh, 0.0], [Mesher._scaled(sh, .92), r * .5], [Mesher._scaled(sh, .66), r * .95], [Mesher._scaled(sh, .18), r * 1.25]])
+		m.lathe(p + Vector3(x, 0, -4), sh, [[0.0, 1.0, 0.0], [r * .5, .92, 0.0], [r * .95, .66, 0.0], [r * 1.25, .18, 0.0]], w if i % 2 == 0 else Mesher.col("e0764a"))
 	m.box(p + Vector3(0, 0, 16), Vector3(50, 6, 10), Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, w, true); ar.text("MUSEUM OF TOMORROW, ETC.", p + Vector3(0, 7.0, 21.2), 0, 2.0, Color("e0764a"), Color("fff3dc"))
 	d.put("raven", p + Vector3(20, 0, 26), 160, 1.4); m.prism(p + Vector3(-20, 0, 26), Mesher.ngon(4, 2.0), 7, Mesher.col("d9483b"), -1, 0, Mesher.col("d9483b"), .1)
 
