@@ -77,7 +77,7 @@ Touch buttons can be moved, resized, faded and mirrored for left-handed play in 
 
 ## Installing
 
-| | |
+| Your device | What to do |
 | --- | --- |
 | **Android phones and handhelds** | Download [Highrise-Android.apk](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Android.apk), open it, and allow installing from that app when Android asks. Needs a 64-bit device with Android 7 or later. |
 | **Windows** | Unzip [Highrise-Windows.zip](https://github.com/NyteRyzer/supergame/releases/latest/download/Highrise-Windows.zip) and run `Highrise.exe`. The game is not signed, so Windows may warn you: choose *More info*, then *Run anyway*. |
