@@ -29,8 +29,9 @@ func _physics_process(dt: float) -> void:
 
 func _outside(h: Hero) -> Dictionary:
 	var p := h.global_position; var s := Game.s
-	if h.mode != Hero.WALK or absf(p.y - Plan.ground(p.x, p.z)) > 3.0: return {}
-	if s.job.get("kind", "") == "photo" and not s.job.has("score") and Vector2(p.x - s.job.x, p.z - s.job.z).length() < float(s.job.get("r", 30.0)): return {"label": "Take the photo", "id": "photo"}
+	if h.mode != Hero.WALK: return {}
+	if s.job.get("kind", "") == "photo" and not s.job.has("score") and Vector2(p.x - s.job.x, p.z - s.job.z).length() < float(s.job.get("r", 30.0)): return {"label": "Take the photo", "id": "photo"}      # a rooftop is as good as the street
+	if absf(p.y - Plan.ground(p.x, p.z)) > 3.0: return {}
 	for id: String in outdoors:
 		var w: Person = outdoors[id]
 		if w.global_position.distance_to(p) < 2.6: return {"label": "Talk to " + (Folk.ALL[id].name as String), "id": "talk:" + id}

@@ -1,7 +1,7 @@
 class_name Story
 ## The Gantry affair: four chapters that open as you help more people.
 
-const AT := [2, 5, 9, 14]
+const AT := [2, 7, 14, 22]
 const NAMES := ["The Card", "Dock Nineteen", "Not My Town", "The Wrecker"]
 
 

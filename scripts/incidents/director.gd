@@ -17,9 +17,18 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing or get_tree().paused: return
 	if now:
 		now.run(dt); return
-	if Net.guest() or not enabled or (Game.s.tut < 4 and Game.s.path != "hero" and Game.s.tut < 3) or Game.hero.indoors or Game.hero.mode == Hero.KO: return
-	next -= dt
-	if next <= 0.0: call_out(Rules.pick_incident(randf(), recent, int(Game.s.saves)))
+	if Net.guest() or not enabled or (Game.s.tut < 4 and Game.s.path != "hero") or Game.hero.indoors or Game.hero.mode == Hero.KO: return
+	var x := Game.hero.global_position.x
+	if x < -1500.0 and x > Plan.TOWN.x + 420.0: return       # nothing goes wrong on the open road
+	next -= dt * (1.0 if x > -1500.0 else .5)                 # and not much does in Tamarack
+	if next <= 0.0:
+		if x < -1500.0: call_out("mugging", _in_town())
+		else: call_out(Rules.pick_incident(randf(), recent, int(Game.s.saves)))
+
+
+## Somewhere along the main street out west.
+static func _in_town() -> Vector3:
+	var p := Vector3(Plan.TOWN.x + randf_range(-120, 120), 0, Plan.TOWN.z + [-9.0, 9.0][randi() % 2]); p.y = Plan.ground(p.x, p.z); return p
 
 
 static func _make(kind: String) -> Incident:
@@ -74,7 +83,7 @@ func settle(i: Incident, ok: bool) -> void:
 	elif there: Game.s.rep = maxi(Game.s.rep - 2, 0); Sfx.play("lose")
 	i.wrap()
 	if ok and i is Raid and not Net.guest(): Story.won(int(i.kind.right(1)))
-	if ok and Game.s.tut == 2: Game.s.tut = 3; next = 60.0
+	if ok and Game.s.tut == 2: Goals.first_save(); next = 45.0
 	elif Game.s.tut == 2: next = 9999.0; get_tree().create_timer(6.0).timeout.connect(func() -> void: if Game.playing and now == null: call_out("mugging", Plan.sidewalk_near(Game.hero.global_position + Vector3(120, 0, 90))))
 	settled.emit(i, ok, {"grade": grade, "letter": Rules.letter(grade) if ok else "F", "cash": cash, "xp": xp, "there": there})
 	Game.save()

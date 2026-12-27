@@ -16,7 +16,7 @@
   "farmhouse": {
    "name": "Ma and Pa's place",
    "rent": 0,
-   "where": "Tamarack, 3 km out",
+   "where": "Tamarack, 5.5 km out",
    "perk": "Free. Home cooking heals you fully and patches the suit a little.",
    "patch": 0.35,
    "place": "farmhouse"
@@ -56,18 +56,18 @@
   "star": {
    "name": "Daily Star",
    "line": "Report the news by day. Make it by night.",
-   "bounty": 0.5
+   "bounty": 0.65
   },
   "college": {
    "name": "Metro University",
    "line": "Classes, exams and a cape in the laundry. Lab access takes a fifth off upgrades.",
-   "bounty": 0.5,
+   "bounty": 0.65,
    "upgrade_off": 0.2
   },
   "hero": {
    "name": "Full-time hero",
    "line": "Paid per rescue by the city's emergency fund.",
-   "bounty": 1.0
+   "bounty": 0.85
   }
  },
  "star": {
