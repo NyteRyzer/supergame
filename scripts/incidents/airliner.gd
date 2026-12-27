@@ -107,4 +107,4 @@ func grabbed(_t2: Dictionary) -> void:
 
 func wrap() -> void:
 	super(); hero().bracing = 0.0
-	get_tree().create_timer(18.0).timeout.connect(func() -> void: if is_instance_valid(plane): plane.queue_free())
+	Game.expire(plane, 18.0)

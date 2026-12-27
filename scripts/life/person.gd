@@ -53,7 +53,7 @@ func say(s: String, secs := 2.6) -> void:
 	if _says == null:
 		_says = Label3D.new(); _says.font = load("res://assets/fonts/comic-neue-bold.woff2"); _says.font_size = 40; _says.outline_size = 18; _says.pixel_size = .0062; _says.modulate = Color("26202f"); _says.outline_modulate = Color("fffaf0"); _says.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _says.no_depth_test = false; _says.position.y = 2.25; _says.alpha_cut = Label3D.ALPHA_CUT_DISCARD; add_child(_says)
 	_says.text = s; _says.visible = true
-	var l := _says; get_tree().create_timer(secs).timeout.connect(func() -> void: if is_instance_valid(l) and l.text == s: l.visible = false)
+	_hush(secs, s)
 
 
 func face(p: Vector3, dt: float, rate := 6.0) -> void:
@@ -129,3 +129,7 @@ func animate(dt: float, every: float) -> void:
 		_: Poses.idle(rig, _t)
 	if f != rig._expr: rig.expression(f)
 	rig.commit(d, 12.0)
+
+
+func _hush(secs: float, s: String) -> void:
+	var tw := create_tween(); tw.tween_interval(secs); tw.tween_callback(func() -> void: if _says and _says.text == s: _says.visible = false)

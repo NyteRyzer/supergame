@@ -72,7 +72,7 @@ func wrap() -> void:
 			if w.state in ["hands", "help", "cower", "falling", "carried"]: w.state = "cheer"; w.t = 0.0
 	for f: Variant in foes:
 		if is_instance_valid(f) and not f.down: f.mark = null; f._go(Foe.FLEE)
-	get_tree().create_timer(20.0).timeout.connect(queue_free)
+	Game.expire(self, 20.0)
 
 
 func grab_point(_p: Vector3) -> Dictionary: return {}

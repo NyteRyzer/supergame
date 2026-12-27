@@ -97,4 +97,6 @@ func _crew(p: Vector3) -> void:
 
 func wrap() -> void:
 	super()
-	if is_instance_valid(car): var c := car; c.set_meta("nolift", kind == "bus"); get_tree().create_timer(25.0).timeout.connect(func() -> void: if is_instance_valid(c): c.queue_free())
+	if is_instance_valid(car):
+		if kind == "bus": car.set_meta("nolift", true)
+		Game.expire(car, 25.0)

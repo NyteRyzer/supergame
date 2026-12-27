@@ -15,10 +15,12 @@ func _focus() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if Game.hero == null or Game.hero.indoors: return
+	for i in range(cars.size() - 1, -1, -1):
+		if not is_instance_valid(cars[i]) or cars[i].dead: cars.remove_at(i)
 	_t -= dt
 	if _t < 0.0: _t = .35; _fill(); _stand_ins()
 	for c: Car in cars.duplicate():
-		if not is_instance_valid(c) or c.dead: cars.erase(c); continue
+		if c.dead or c.is_queued_for_deletion(): continue
 		c.step(dt)
 		if c.way.size() < 2 and (c.state == Car.DRIVE or (c.state == Car.RUNAWAY and not c.has_meta("straight"))): _route(c)
 		if c.state == Car.RUNAWAY: _plough(c)
@@ -54,7 +56,6 @@ func _route(c: Car) -> void:
 func _fill() -> void:
 	var f := _focus(); var high := f.y > 170.0; var n := 0
 	for c: Car in cars.duplicate():
-		if not is_instance_valid(c): cars.erase(c); continue
 		if c.state == Car.RUNAWAY or c.has_meta("keep"): continue
 		n += 1
 		if c.global_position.distance_to(Vector3(f.x, 0, f.z)) > 230.0 or high: c.queue_free(); cars.erase(c)
@@ -127,7 +128,9 @@ func _stand_ins() -> void:
 
 # ------------------------------------------------------------------ the hero and cars
 func _all() -> Array:
-	var a: Array = cars.duplicate(); a.append_array(proxies.values())
+	var a := []
+	for c: Variant in cars: a.append(c)
+	for c: Variant in proxies.values(): a.append(c)
 	return a.filter(func(c: Variant) -> bool: return is_instance_valid(c) and not c.dead)
 
 
@@ -139,6 +142,13 @@ func nearest(p: Vector3, r: float) -> Car:
 		var d := Vector3(maxf(absf(q.x) - e.x, 0), clampf(absf(q.y) - c.size.y, 0, 9), maxf(absf(q.z) - e.z, 0)).length()
 		if d < r * .5 and d < r: r = d * 2.0 + .001; b = c
 	return b
+
+
+## A getaway car close enough to fly into.
+func fleeing(p: Vector3, r: float) -> Car:
+	for c: Car in _all():
+		if c.state == Car.RUNAWAY and c.smash_on and not c.dead and c.global_position.distance_to(p) < r: return c
+	return null
 
 
 func smashable(p: Vector3, f: Vector3, r: float) -> Car:
@@ -195,8 +205,7 @@ func chill(o: Vector3, f: Vector3, reach: float, n: float) -> void:
 ## Stand in front with your guard up and a moving vehicle has a very bad day.
 func _catching(dt: float) -> void:
 	var h := Game.hero; var any := false
-	for c in cars:
-		if not is_instance_valid(c) or c.dead: continue
+	for c: Car in _all():
 		var n := c.nose(); var to := h.global_position - n; to.y = 0
 		if not c.caught:
 			if h.blocking and c.speed > 4.0 and h.global_position.y < c.global_position.y + 2.5 and to.length() < 2.4 + c.speed * dt * 2 and to.dot(c.fwd()) > -1.0:

@@ -365,6 +365,7 @@ func attack(heavy: bool) -> void:
 	var aim := eye.forward(); var mv := Input.get_vector("left", "right", "fwd", "back")
 	if mv.length() > .3 and mode != FLY: aim = eye.flat() * Vector3(mv.x, 0, mv.y)
 	_target = Foe.best(global_position, aim, 15.0 if mode == FLY or suited else 6.0)
+	if Game.traffic and suited and _target == null: _target = Game.traffic.fleeing(chest(), 16.0)
 	if _target == null: _target = Game.traffic.smashable(chest(), fwd(), 3.0) if Game.traffic else null
 	if heavy: _start("heavy"); power("strength")
 	else:
@@ -388,7 +389,9 @@ func _lunge(dt: float, gap: float) -> void:
 	var to := tp - Vector3(0, 1.0 if mode != FLY else 1.0, 0) - global_position
 	if mode != FLY: to.y = 0.0
 	var d := to.length()
-	if d > gap: velocity = to / d * minf((d - gap) / maxf(dt, .001), 48.0)
+	var drift := Vector3.ZERO
+	if _target is Car: gap += _target.size.z * .28; drift = _target.fwd() * _target.speed      # keeps pace with a moving car
+	if d > gap: velocity = to / d * minf((d - gap) / maxf(dt, .001), 48.0) + drift
 	else: velocity = Vector3.ZERO if mode == FLY else Vector3(0, velocity.y, 0)
 
 

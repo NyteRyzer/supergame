@@ -246,5 +246,10 @@ func post(t: String) -> void:
 
 
 signal knocked
+## Frees a node after a while. The timer belongs to the node, so it is fine if it goes sooner.
+func expire(n: Node, secs: float) -> void:
+	var t := Timer.new(); t.one_shot = true; t.wait_time = secs; t.autostart = true; t.timeout.connect(n.queue_free); n.add_child(t)
+
+
 func knocked_out() -> void:
 	bump("kos"); knocked.emit()

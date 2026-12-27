@@ -92,4 +92,4 @@ func wrap() -> void:
 	super()
 	for q: Dictionary in fires: q.node.queue_free()
 	var am: Variant = get_meta("am") if has_meta("am") else null
-	if is_instance_valid(am): am.wait = 6.0; am.remove_meta("keep"); am.set_meta("node", Vector2i.ZERO); am.set_meta("dir", Vector2i(1, 0)); am.state = Car.STOPPED; get_tree().create_timer(16.0).timeout.connect(func() -> void: if is_instance_valid(am): am.queue_free())
+	if is_instance_valid(am): am.wait = 6.0; am.remove_meta("keep"); am.set_meta("node", Vector2i.ZERO); am.set_meta("dir", Vector2i(1, 0)); am.state = Car.STOPPED; Game.expire(am, 16.0)
