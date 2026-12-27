@@ -5,6 +5,46 @@ extends Node3D
 var world: World
 var eye: Eye
 var hero: Hero
+var _save_t := 60.0
+
+
+func _ready() -> void:
+	Game.main = self
+	if has_meta("bare"): return        # tests drive it themselves
+	var hud := Hud.new(); add_child(hud); var t := Title.new(); hud.open(t)
+	await get_tree().process_frame
+	await assemble(func(p: float) -> void: t.progress = p)
+	hud.wire(); Options.apply(); Game.places.set_physics_process(false); hero.visible = false; hero.frozen = true; Sfx.music("title"); t.loaded(); _title(t)
+
+
+func to_title() -> void:
+	Net.leave(); Game.playing = false; Game.places._unroom(); hero.visible = false; hero.frozen = true; Sfx.music("title"); var t := Title.new(); Game.hud.open(t); t.loaded(); _title(t)
+
+
+func _title(t: Title) -> void:
+	var r: Variant = await t.done
+	Game.places.set_physics_process(true)
+	if r is String and r == "continue" and Game.load_save(): begin(false)
+	else:
+		Game.s = Game.fresh(); var c := Creator.new(); Game.hud.open(c); await c.done; await Story.play(-1); begin(true)
+
+
+func begin(fresh: bool) -> void:
+	hero.eye.cine = []; hero.visible = true; hero.frozen = false; hero.revive(); hero.suited = false; hero.masked = false; hero.suit_id = Game.s.suit; hero.redress(); Game.playing = true; director_reset()
+	if fresh and Game.s.path == "hero": Game.s.tut = 2
+	if fresh and Game.s.home == "farmhouse": hero.global_position = Vector3(-5692, Plan.ground(-5692, -58) + .1, -58); hero.yaw = PI
+	elif fresh: var q: Vector3 = Plan.PLACES[Game.s.home].pos; hero.global_position = Vector3(q.x, .2, q.z + 2.0); hero.yaw = PI
+	else: Game.places.wake_at_home()
+	hero.rotation.y = hero.yaw
+	if fresh: eye.yaw = hero.yaw; eye.pitch = -.12
+	eye.snap(); Game.save(); Sfx.music("day"); Coach.reset()
+	if not Game.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func director_reset() -> void:
+	var d := Game.director
+	if d.now: d.now.over = true; d.now.wrap(); d.now = null
+	d.recent.clear(); d.next = 40.0 if Game.s.tut >= 4 or Game.s.path == "hero" else 9999.0; d.enabled = true
 
 
 func assemble(progress: Callable) -> void:
@@ -16,8 +56,25 @@ func assemble(progress: Callable) -> void:
 	hero.redress()
 	var cr := Crowd.new(); add_child(cr); Game.crowd = cr
 	var tr := Traffic.new(); add_child(tr); Game.traffic = tr
+	var di := Director.new(); add_child(di); Game.director = di
+	var pl := Places.new(); add_child(pl); Game.places = pl
 	hero.global_position = Vector3(110, .2, 44)
 
 
-func _process(_dt: float) -> void:
-	if world and not hero.indoors: world.set_hour(Game.s.hour)
+func _process(dt: float) -> void:
+	if world and hero and not hero.indoors: world.set_hour(Game.s.hour if Game.playing else 17.6)
+	if not Game.playing or Game.hud == null: return
+	Coach.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
+	if _save_t < 0.0: _save_t = 60.0; Game.save()
+	if Game.s.way.has("x") and not hero.indoors and Vector2(Game.s.way.x - hero.global_position.x, Game.s.way.z - hero.global_position.z).length() < 14.0: Game.s.way = {}; Sfx.play("card")
+	if Game.hud.modal: return
+	if Input.is_action_just_pressed("phone"): Game.hud.open(Phone.new())
+	elif Input.is_action_just_pressed("map"): Game.hud.open(BigMap.new())
+	elif Input.is_action_just_pressed("menu"): Game.hud.open(Options.Pause.new())
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST] and Game.playing: Game.save()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and Game.hud:
+		if Game.hud.screens.is_empty() and Game.playing: Game.hud.open(Options.Pause.new())
+		elif not Game.hud.screens.is_empty() and (Game.hud.screens.back() as Screen).closable: (Game.hud.screens.back() as Screen).close()

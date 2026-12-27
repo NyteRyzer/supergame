@@ -128,12 +128,40 @@
    "time": 80,
    "weight": 2
   },
+  "airliner": {
+   "name": "Airliner going down",
+   "bounty": 480,
+   "xp": 300,
+   "time": 130,
+   "weight": 1
+  },
   "machine": {
    "name": "Rogue machine",
    "bounty": 420,
    "xp": 260,
    "time": 240,
    "weight": 1
+  },
+  "raid1": {
+   "name": "Dock Nineteen",
+   "bounty": 150,
+   "xp": 250,
+   "time": 400,
+   "weight": 0
+  },
+  "raid2": {
+   "name": "Not My Town",
+   "bounty": 200,
+   "xp": 350,
+   "time": 400,
+   "weight": 0
+  },
+  "raid3": {
+   "name": "The Wrecker",
+   "bounty": 300,
+   "xp": 450,
+   "time": 400,
+   "weight": 0
   }
  },
  "hero": {
@@ -206,87 +234,290 @@
    "start": 1,
    "key": "",
    "blurb": "How fast you cross the city.",
-   "cost": [0, 120, 220, 380, 600, 900],
-   "speed": [0, 1, 1.18, 1.38, 1.6, 1.85, 2.2],
-   "notes": ["", "Off the ground. Cruise, sprint and boost.", "18% faster.", "38% faster, and boosts cost less Load.", "60% faster.", "85% faster.", "More than twice as fast as day one."]
+   "cost": [
+    0,
+    120,
+    220,
+    380,
+    600,
+    900
+   ],
+   "speed": [
+    0,
+    1,
+    1.18,
+    1.38,
+    1.6,
+    1.85,
+    2.2
+   ],
+   "notes": [
+    "",
+    "Off the ground. Cruise, sprint and boost.",
+    "18% faster.",
+    "38% faster, and boosts cost less Load.",
+    "60% faster.",
+    "85% faster.",
+    "More than twice as fast as day one."
+   ]
   },
   "strength": {
    "name": "Strength",
    "start": 1,
    "key": "",
    "blurb": "Hit harder, lift heavier, throw farther.",
-   "cost": [0, 120, 220, 380, 600, 900],
-   "damage": [0, 1, 1.15, 1.3, 1.5, 1.75, 2.05],
-   "notes": ["", "Cars, street lights, benches, trees.", "Vans and ambulances. Hits land 15% harder.", "City buses. Hits land 30% harder.", "Hits land 50% harder.", "Hits land 75% harder.", "Hits land twice as hard."]
+   "cost": [
+    0,
+    120,
+    220,
+    380,
+    600,
+    900
+   ],
+   "damage": [
+    0,
+    1,
+    1.15,
+    1.3,
+    1.5,
+    1.75,
+    2.05
+   ],
+   "notes": [
+    "",
+    "Cars, street lights, benches, trees.",
+    "Vans and ambulances. Hits land 15% harder.",
+    "City buses. Hits land 30% harder.",
+    "Hits land 50% harder.",
+    "Hits land 75% harder.",
+    "Hits land twice as hard."
+   ]
   },
   "tough": {
    "name": "Toughness",
    "start": 1,
    "key": "",
    "blurb": "Take less, tear less.",
-   "cost": [0, 120, 220, 380, 600, 900],
-   "hp": [0, 1, 1.2, 1.4, 1.65, 1.95, 2.3],
-   "wear": [0, 1, 0.85, 0.72, 0.6, 0.48, 0.36],
-   "notes": ["", "Bullets mostly bruise.", "20% more health. Suits tear 15% slower.", "40% more health.", "65% more health. Suits tear 40% slower.", "95% more health.", "Over twice the health. Suits barely scuff."]
+   "cost": [
+    0,
+    120,
+    220,
+    380,
+    600,
+    900
+   ],
+   "hp": [
+    0,
+    1,
+    1.2,
+    1.4,
+    1.65,
+    1.95,
+    2.3
+   ],
+   "wear": [
+    0,
+    1,
+    0.85,
+    0.72,
+    0.6,
+    0.48,
+    0.36
+   ],
+   "notes": [
+    "",
+    "Bullets mostly bruise.",
+    "20% more health. Suits tear 15% slower.",
+    "40% more health.",
+    "65% more health. Suits tear 40% slower.",
+    "95% more health.",
+    "Over twice the health. Suits barely scuff."
+   ]
   },
   "wave": {
    "name": "Shockfront",
    "start": 1,
    "key": "wave",
    "blurb": "Clap a wall of air at them.",
-   "cost": [0, 150, 300, 520],
-   "power": [0, 1, 1.35, 1.75, 2.3],
-   "reach": [0, 18, 23, 28, 36],
-   "notes": ["", "Knocks down everyone in front of you.", "Hits harder and reaches farther.", "Tosses cars.", "Clears a whole street."]
+   "cost": [
+    0,
+    150,
+    300,
+    520
+   ],
+   "power": [
+    0,
+    1,
+    1.35,
+    1.75,
+    2.3
+   ],
+   "reach": [
+    0,
+    18,
+    23,
+    28,
+    36
+   ],
+   "notes": [
+    "",
+    "Knocks down everyone in front of you.",
+    "Hits harder and reaches farther.",
+    "Tosses cars.",
+    "Clears a whole street."
+   ]
   },
   "slam": {
    "name": "Cornerstone",
    "start": 1,
    "key": "slam",
    "blurb": "Come down fist first and shake the block.",
-   "cost": [0, 150, 300, 520],
-   "power": [0, 1, 1.35, 1.75, 2.3],
-   "reach": [0, 8, 10, 12.5, 16],
-   "notes": ["", "Throws back anyone nearby.", "Wider crater.", "Knocks cars into the air.", "The whole block feels it."]
+   "cost": [
+    0,
+    150,
+    300,
+    520
+   ],
+   "power": [
+    0,
+    1,
+    1.35,
+    1.75,
+    2.3
+   ],
+   "reach": [
+    0,
+    8,
+    10,
+    12.5,
+    16
+   ],
+   "notes": [
+    "",
+    "Throws back anyone nearby.",
+    "Wider crater.",
+    "Knocks cars into the air.",
+    "The whole block feels it."
+   ]
   },
   "heat": {
    "name": "Daybreak",
    "start": 0,
    "key": "heat",
    "blurb": "Hold for twin beams of sunrise from your eyes.",
-   "cost": [300, 200, 360, 560],
-   "dps": [0, 38, 54, 74, 100],
-   "drain": [0, 16, 14, 12, 9],
-   "notes": ["Melt guns, cut metal, burn through machines.", "Melts guns out of hands.", "Burns hotter and lasts longer.", "Cuts machines apart.", "Noon at your convenience."]
+   "cost": [
+    300,
+    200,
+    360,
+    560
+   ],
+   "dps": [
+    0,
+    38,
+    54,
+    74,
+    100
+   ],
+   "drain": [
+    0,
+    16,
+    14,
+    12,
+    9
+   ],
+   "notes": [
+    "Melt guns, cut metal, burn through machines.",
+    "Melts guns out of hands.",
+    "Burns hotter and lasts longer.",
+    "Cuts machines apart.",
+    "Noon at your convenience."
+   ]
   },
   "frost": {
    "name": "Cold Front",
    "start": 0,
    "key": "frost",
    "blurb": "Hold to breathe out winter. Puts out fires, freezes crooks solid.",
-   "cost": [300, 200, 360, 560],
-   "rate": [0, 0.7, 1.0, 1.5, 2.2],
-   "reach": [0, 13, 16, 20, 26],
-   "drain": [0, 15, 13, 11, 8],
-   "notes": ["Freeze crooks, stop cars, smother fires.", "Slows, then freezes.", "Freezes faster and reaches farther.", "Ice holds much longer.", "A blizzard with manners."]
+   "cost": [
+    300,
+    200,
+    360,
+    560
+   ],
+   "rate": [
+    0,
+    0.7,
+    1.0,
+    1.5,
+    2.2
+   ],
+   "reach": [
+    0,
+    13,
+    16,
+    20,
+    26
+   ],
+   "drain": [
+    0,
+    15,
+    13,
+    11,
+    8
+   ],
+   "notes": [
+    "Freeze crooks, stop cars, smother fires.",
+    "Slows, then freezes.",
+    "Freezes faster and reaches farther.",
+    "Ice holds much longer.",
+    "A blizzard with manners."
+   ]
   },
   "sight": {
    "name": "Blueprint",
    "start": 0,
    "key": "sight",
    "blurb": "See the city as a drawing. People and trouble show through walls.",
-   "cost": [180, 140, 280],
-   "reach": [0, 90, 160, 280],
-   "notes": ["See through walls.", "People within a block.", "People within two blocks.", "Half of downtown."]
+   "cost": [
+    180,
+    140,
+    280
+   ],
+   "reach": [
+    0,
+    90,
+    160,
+    280
+   ],
+   "notes": [
+    "See through walls.",
+    "People within a block.",
+    "People within two blocks.",
+    "Half of downtown."
+   ]
   },
   "hear": {
    "name": "Party Line",
    "start": 0,
    "key": "hear",
    "blurb": "Listen to the whole city at once and pick out the calls for help.",
-   "cost": [150, 120, 240],
-   "head": [0, 20, 35, 55],
-   "notes": ["Hear trouble before the scanner does.", "20 extra seconds on every emergency.", "35 extra seconds, and the call tells you how many are in danger.", "55 extra seconds."]
+   "cost": [
+    150,
+    120,
+    240
+   ],
+   "head": [
+    0,
+    20,
+    35,
+    55
+   ],
+   "notes": [
+    "Hear trouble before the scanner does.",
+    "20 extra seconds on every emergency.",
+    "35 extra seconds, and the call tells you how many are in danger.",
+    "55 extra seconds."
+   ]
   }
  }
 }

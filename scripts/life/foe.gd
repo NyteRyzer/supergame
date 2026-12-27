@@ -46,6 +46,9 @@ var _shots := 0
 var _iced: MeshInstance3D
 var _heat := 0.0
 var _armed := true
+var puppet := false          # moved by the host of a shared city
+var _to := Vector3.ZERO
+var _to_yaw := 0.0
 
 
 static func spawn(parent: Node, k: String, p: Vector3, yaw := 0.0, sd := 0) -> Foe:
@@ -123,11 +126,12 @@ static func left() -> int:
 
 
 # ------------------------------------------------------------------ being hit
-func can_grip() -> bool: return not metal and kind != "big" and state != FLUNG and not down
+func can_grip() -> bool: return not puppet and not metal and kind != "big" and state != FLUNG and not down
 
 
 func hit(dmg: float, push: Vector3, heavy: bool, how := "punch") -> bool:
 	if down or state == HELD and how != "thrown": return false
+	if puppet: flash(); Net.event(["hit", net_id, dmg, push, heavy, how]); return true
 	if state == ICE: dmg *= 2.0; Game.fx.chunks(center(), 14, Color("bfeaf5"), .25, 9.0); Game.fx.word("ice", center() + Vector3(0, 1, 0), 1.0); Sfx.at("shatter", center()); _thaw()
 	hp -= dmg; _show_bar(); _free_slot(); _hide_line()
 	flash()
@@ -149,6 +153,10 @@ func flash() -> void:
 
 func burn(n: float) -> void:
 	if down: return
+	if puppet:
+		_heat += n
+		if _heat > 3.0: Net.event(["burn", net_id, _heat]); _heat = 0.0; flash()
+		return
 	if state == ICE: _thaw()
 	hp -= n; _heat += n; _show_bar()
 	if _heat > 9.0:
@@ -160,6 +168,10 @@ func burn(n: float) -> void:
 
 func freeze(n: float) -> void:
 	if down or state == ICE or state == HELD: return
+	if puppet:
+		ice += n
+		if ice > .15: Net.event(["ice", net_id, ice]); ice = 0.0
+		return
 	ice += n * (.35 if kind in ["big", "shell"] else .12 if kind == "boss" else 1.0)
 	if ice >= 1.0:
 		_go(ICE); _free_slot(); _hide_line(); Sfx.at("freeze", center()); vel = Vector3.ZERO
@@ -194,12 +206,32 @@ func _fall(push: Vector3) -> void:
 func _go(s: int) -> void: state = s; t = 0.0
 
 
+# ------------------------------------------------------------------ in someone else's city
+func snap() -> Array: return [net_id, kind, global_position, _yaw, state, hp / full]
+
+
+func told(a: Array) -> void:
+	_to = a[2]; _to_yaw = a[3]
+	if a[5] < hp / full - .001: hp = a[5] * full; _show_bar()
+	if a[4] != state:
+		if a[4] == DOWN and not down: _fall(Vector3(0, 4, 0)); return
+		if state == ICE: _thaw()
+		if a[4] == ICE: puppet = false; ice = 1.0; freeze(1.0); puppet = true
+		_go(a[4])
+
+
+func _follow(dt: float) -> void:
+	if down: _drift(dt); if t > 9.0: queue_free()
+	else: global_position = global_position.lerp(_to, 1.0 - exp(-12.0 * dt)) if global_position.distance_to(_to) < 25.0 else _to; _yaw = lerp_angle(_yaw, _to_yaw, 1.0 - exp(-12.0 * dt)); rotation.y = _yaw
+
+
 # ------------------------------------------------------------------ thinking
 func _physics_process(dt: float) -> void:
 	if get_tree().paused: return
 	t += dt; _t += dt; _wait -= dt
 	if state != ICE: ice = maxf(ice - dt * .12, 0.0)
-	var h := Game.hero; var p := global_position
+	if puppet: _follow(dt); return
+	var h := Net.nearest(global_position); var p := global_position
 	match state:
 		DOWN:
 			_drift(dt)

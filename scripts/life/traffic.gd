@@ -20,7 +20,8 @@ func _physics_process(dt: float) -> void:
 	for c: Car in cars.duplicate():
 		if not is_instance_valid(c) or c.dead: cars.erase(c); continue
 		c.step(dt)
-		if c.way.size() < 2 and c.state == Car.DRIVE: _route(c)
+		if c.way.size() < 2 and (c.state == Car.DRIVE or (c.state == Car.RUNAWAY and not c.has_meta("straight"))): _route(c)
+		if c.state == Car.RUNAWAY: _plough(c)
 	_catching(dt)
 
 
@@ -150,12 +151,26 @@ func gust(o: Vector3, f: Vector3, reach: float, pw: float) -> void:
 	for c: Car in _all():
 		var to := c.global_position + Vector3(0, .8, 0) - o; var d := to.length()
 		if d < reach * .8 and to.normalized().dot(f) > .6 and pw >= 1.6: c.smash(f * 13.0 + Vector3(0, 7, 0), pw)
-		elif d < reach and to.normalized().dot(f) > .6 and c.state == Car.DRIVE: c.speed = 0; c.state = Car.STOPPED; c.wait = 3.0
+		elif d < reach and to.normalized().dot(f) > .6 and c.state != Car.PARKED:
+			c.speed *= .2
+			if c.state == Car.DRIVE: c.state = Car.STOPPED; c.wait = 3.0
+			elif c.state == Car.RUNAWAY and c.kind != "bus":
+				c.state = Car.STOPPED; c.wait = 9999.0
+				if Game.director: Game.director.vehicle_stopped(c)
 	var sc := Game.world.scatter
 	for i in 5:
 		var id := sc.near(o + f * reach * randf_range(.2, .8) + Vector3(randf_range(-5, 5), -1.3, randf_range(-5, 5)), 5.0, false)
 		if id < 0 or not sc.items[id].kind in ["trash", "newsbox", "mailbox", "bench", "crate", "barrel"]: continue
 		var it: Dictionary = sc.take(id); var h := Heavy.make(it.kind, it.tint, id); Game.world.add_child(h); h.global_position = it.xf.origin + Vector3(0, .6, 0); h.throw(f * randf_range(9, 16) + Vector3(0, 7, 0), .3)
+
+
+## A runaway shoves lesser traffic out of its way.
+func _plough(c: Car) -> void:
+	if c.speed < 6.0: return
+	for o in cars:
+		if o != c and is_instance_valid(o) and not o.dead and o.smash_on and o.global_position.distance_to(c.nose()) < 3.2 + o.size.z * .3:
+			var side := (o.global_position - c.global_position).cross(Vector3.UP).normalized()
+			o.smash(c.fwd() * 8.0 + side * 6.0 + Vector3(0, 5, 0), .4)
 
 
 func quake(p: Vector3, reach: float, pw: float) -> void:
@@ -169,7 +184,12 @@ func chill(o: Vector3, f: Vector3, reach: float, n: float) -> void:
 	for c in cars:
 		if not is_instance_valid(c): continue
 		var to := c.global_position - o
-		if to.length() < reach and to.normalized().dot(f) > .8: c.cold = minf(c.cold + n * .8, 1.6); if randf() < .1: Game.fx.puff(c.global_position + Vector3(0, .4, 0), 1, Color("dff6fb"), .5, 1.0)
+		if to.length() > reach or to.normalized().dot(f) < .8: continue
+		c.cold = minf(c.cold + n * .8, 1.6)
+		if randf() < .1: Game.fx.puff(c.global_position + Vector3(0, .4, 0), 1, Color("dff6fb"), .5, 1.0)
+		if c.state == Car.RUNAWAY and c.cold > .95 and c.speed < 2.0:
+			c.state = Car.STOPPED; c.wait = 9999.0
+			if Game.director: Game.director.vehicle_stopped(c)
 
 
 ## Stand in front with your guard up and a moving vehicle has a very bad day.
@@ -191,6 +211,7 @@ func _catching(dt: float) -> void:
 				if randf() < dt * 30: Game.fx.puff(h.global_position + Vector3(s * .3, .1, 0), 2, Color("d8cfc4"), .5, 3.0)
 			if c.speed <= .3:
 				c.caught = false; c.wait = 8.0; h.bracing = 0.0
-				if c.state == Car.RUNAWAY: c.state = Car.STOPPED; c.wait = 9999.0; if Game.director: Game.director.vehicle_stopped(c)
+				if c.state == Car.RUNAWAY: c.state = Car.STOPPED; c.wait = 9999.0
+				if c.has_meta("incident") and Game.director: Game.director.vehicle_stopped(c)
 				if Game.crowd: Game.crowd.wow(h.global_position, 40.0)
 	if not any and h.bracing > 0.0 and not (Game.director and Game.director.holding()): h.bracing = 0.0

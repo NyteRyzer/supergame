@@ -204,3 +204,29 @@ static func road_near(p: Vector3) -> Array:
 	if absf(p.x - rx) < absf(p.z - rz):
 		return [Vector3(rx, 0, p.z), Vector3(0, 0, 1)]
 	return [Vector3(p.x, 0, rz), Vector3(1, 0, 0)]
+
+
+const AVENUES := ["Breakwater", "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Foundry", "Garland", "Hudson", "Ironwood", "Juniper", "Keystone", "Lantern", "Mercer", "Nickel", "West Bank", "East Bank", "Quarry", "Regent", "Sutter", "Tidewater", "Harbor"]
+const STREETS := ["North Shore", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Bridge", "Fourteenth", "Fifteenth", "Market", "Fulton", "Cannery", "Union", "Pier", "South Shore"]
+
+
+## The corner nearest a point, the way a dispatcher would say it.
+static func corner(p: Vector3) -> String:
+	if not in_city(p):
+		var best := ""; var bd := 700.0
+		for k: String in SIGHTS:
+			var d := Vector2(SIGHTS[k].x - p.x, SIGHTS[k].z - p.z).length()
+			if d < bd: bd = d; best = k
+		return "Tamarack" if in_town(p) else "near " + best if best != "" else "Route 44"
+	return "%s & %s" % [AVENUES[clampi(floori(p.x / PITCH) + NX + 1, 0, 21)], STREETS[clampi(floori(p.z / PITCH) + NZ + 1, 0, 17)]]
+
+
+const AREA := {"downtown": "Downtown", "midtown": "Midtown", "homes": "Brownstone Row", "terraces": "The Terraces", "neon": "Lantern Row", "harborview": "Harborview", "eastbank": "East Bank", "docks": "The Docks", "river": "Halden River", "park": "Founders Park", "quad": "University Hill", "campus": "University Hill", "arena": "The Drum", "pier": "Boardwalk Pier"}
+
+static func area(p: Vector3) -> String:
+	if in_town(p): return "Tamarack"
+	if not in_city(p): return "The Bay" if x_sea(p) else "Open country"
+	return AREA.get(district(block_at(p)), "Downtown")
+
+
+static func x_sea(p: Vector3) -> bool: return p.x > -950.0

@@ -36,6 +36,7 @@ var sight := false
 var indoors := false
 var room: Node               # the current interior
 var frozen := false          # cut scenes, menus, desks
+var pick := "wave"           # the power on the controller's cast button
 var pose_hint := ""          # sit, type, phone, photo...
 var emote := ""
 
@@ -93,6 +94,7 @@ func dress(p_look: Dictionary, body: String, suit: String, p_suited: bool, p_mas
 
 func redress() -> void:
 	dress(Game.s.look, Game.s.body, Game.s.suit, suited, masked)
+	Net.redressed()
 	Game.look_changed.emit()
 
 
@@ -101,13 +103,14 @@ func set_wear(v: float) -> void:
 
 
 func max_hp() -> float: return Rules.max_hp(Game.level()) * Game.stat("tough", "hp")
-func busy() -> bool: return frozen or (Game.hud != null and Game.hud.modal)
+func busy() -> bool: return frozen or (Game.hud != null and (Game.hud.modal or Game.hud.cool > 0.0))
+func set_mode_walk() -> void: mode = WALK
 func center_dist(p: Vector3) -> float: return chest().distance_to(p)
 func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func chest() -> Vector3: return global_position + Vector3(0, 1.3, 0)
 func flying() -> bool: return mode == FLY
 func shake(v: float) -> void:
-	if eye and local: eye.shake(v)
+	if eye and local: eye.shake(v); Game.rumble(v * .5, v, .12 + v * .15)
 
 
 # ------------------------------------------------------------------ the mask rule
@@ -133,7 +136,7 @@ func power(id: String, sustained := false) -> void:
 # ------------------------------------------------------------------ frame
 func _physics_process(dt: float) -> void:
 	_t += dt
-	if not local: return
+	if not local: _puppet(dt); return
 	for k: String in _cd.keys(): _cd[k] = maxf(_cd[k] - dt, 0.0)
 	_seen_t += dt; _use_t += dt; _since_hit += dt; _hurt_t = maxf(_hurt_t - dt, 0.0); _land_t += dt; _jump_t += dt; _chain_t += dt; _dodge = maxf(_dodge - dt, 0.0)
 	var h: Dictionary = Rules.bal().hero
@@ -148,7 +151,7 @@ func _physics_process(dt: float) -> void:
 	if not busy_now and mode != KO:
 		mv = Input.get_vector("left", "right", "fwd", "back")
 		_buttons()
-	blocking = not busy_now and Input.is_action_pressed("block") and held == null and carrying == null and mode != KO and not indoors
+	blocking = not busy_now and Input.is_action_pressed("block") and not (Game.pad and mode == FLY) and held == null and carrying == null and mode != KO and not indoors
 	match mode:
 		WALK, AIR: _on_foot(dt, mv, busy_now)
 		FLY: _in_air(dt, mv, busy_now)
@@ -173,12 +176,22 @@ func _buttons() -> void:
 	if Input.is_action_just_pressed("light"): attack(false)
 	if Input.is_action_just_pressed("heavy"): attack(true)
 	if Input.is_action_just_pressed("grab"): grab()
-	if Input.is_action_just_pressed("wave"): shockfront()
-	if Input.is_action_just_pressed("slam"): cornerstone()
+	for q in ["next_power", "prev_power"]:
+		if Input.is_action_just_pressed(q): _cycle(1 if q == "next_power" else -1)
+	if Input.is_action_just_pressed("wave"): pick = "wave"; shockfront()
+	if Input.is_action_just_pressed("slam"): pick = "slam"; cornerstone()
+	if Input.is_action_just_pressed("cast"):
+		if pick == "wave": shockfront()
+		elif pick == "slam": cornerstone()
 	if Input.is_action_just_pressed("sight"): blueprint()
 	if Input.is_action_just_pressed("suit"): change()
 	if Input.is_action_just_pressed("mask"): toggle_mask()
 	if Input.is_action_just_pressed("dodge") and not (mode == FLY and Input.is_action_pressed("fwd") and Foe.nearest(global_position, 14.0) == null): dodge()
+
+
+func _cycle(d: int) -> void:
+	var have := ["wave", "slam", "heat", "frost"].filter(func(id: String) -> bool: return Game.tier(id) > 0)
+	pick = have[posmod(have.find(pick) + d, have.size())]; Sfx.play("tick")
 
 
 func ready_for(id: String, wait: float) -> bool:
@@ -198,6 +211,7 @@ func spend(n: float) -> bool:
 # ------------------------------------------------------------------ moving
 func _floor() -> bool:
 	if indoors:
+		velocity.y = maxf(velocity.y, 0.0)
 		if room: global_position = room.keep_in(global_position)
 		return true
 	var g := Plan.ground(global_position.x, global_position.z)
@@ -260,7 +274,7 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var f := eye.forward(); var right := eye.flat().x
 	var dir := f * -mv.y + right * mv.x
 	if not busy_now:
-		dir.y += (1.0 if Input.is_action_pressed("jump") else 0.0) - (1.0 if Input.is_action_pressed("sink") else 0.0)
+		dir.y += (1.0 if Input.is_action_pressed("jump") else 0.0) - Input.get_action_strength("sink")
 	dir = dir.limit_length(1.0)
 	var mul := Game.stat("flight", "speed")
 	var fast := not busy_now and Input.is_action_pressed("fast")
@@ -362,6 +376,7 @@ func attack(heavy: bool) -> void:
 
 func _start(a: String) -> void:
 	act = a; act_t = 0.0; _act_hit = false; emote = ""
+	if local: Net.acted(a)
 	if a in CHAIN or a == "heavy": Sfx.play("swish")
 
 
@@ -496,7 +511,8 @@ func _sustain(dt: float, busy_now: bool) -> void:
 	beam = ""
 	if not busy_now and not indoors and mode != KO and carrying == null:
 		for id: String in ["heat", "frost"]:
-			if Input.is_action_pressed(id):
+			if Input.is_action_pressed(id) or (pick == id and Input.is_action_pressed("cast")):
+				if Input.is_action_just_pressed(id): pick = id
 				if Game.tier(id) == 0:
 					if Input.is_action_just_pressed(id): Game.say("%s is not unlocked yet. Learn it on your phone under Powers." % Rules.bal().powers[id].name, "note")
 				elif charge > 1.0 or (was == id and charge > 0.0): beam = id
@@ -642,8 +658,36 @@ func release() -> void:
 	if Game.director: Game.director.delivered(c, p)
 
 
+# ------------------------------------------------------------------ a friend's hero, driven from their machine
+var aim_pitch := 0.0
+var _show := ""
+
+func _puppet(dt: float) -> void:
+	if act != "":
+		act_t += dt / STRIKES[act][0]
+		if act_t >= 1.0: act = ""
+	var hz := beam == "heat"
+	if _heat == null: _powers_fx()
+	for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]: n.visible = hz
+	_breath.emitting = beam == "frost"
+	var f := Vector3(-sin(yaw) * cos(aim_pitch), sin(aim_pitch), -cos(yaw) * cos(aim_pitch))
+	if hz:
+		var hd := rig.bone_global(Rig.HEAD); var i := 0
+		for n: Node3D in [_heat, get_node("Heat2"), get_node("Core")]:
+			var o: Vector3 = hd * Vector3(0, .13, -.15) + hd.basis.x * float([-.045, .045, 0.0][i]); n.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP).scaled_local(Vector3(1, 1, 60)), o + f * 30.0); i += 1
+	if beam == "frost": _breath.global_transform = Transform3D(Basis.looking_at(f, Vector3.UP), rig.bone_global(Rig.HEAD) * Vector3(0, .02, -.2))
+
+
+func show_held(k: String) -> void:
+	if k == _show: return
+	_show = k
+	if held: held.queue_free(); held = null
+	if k != "": held = Heavy.make(k, Color.WHITE); get_parent().add_child(held); _t_lift = 1.0
+
+
 # ------------------------------------------------------------------ taking it
 func hurt(n: float, from: Vector3, push := 4.0) -> void:
+	if not local: Net.hurt(self, n, from, push); return
 	if mode == KO or indoors or _dodge > 0.0: return
 	var to := from - global_position; to.y = 0
 	var front := to.normalized().dot(fwd()) > .1
@@ -759,7 +803,7 @@ func _pose(dt: float) -> void:
 			elif flat > .35: _gait += dt * (2.2 + flat * 2.0); Poses.walk(rig, _gait, clampf(flat / 3.0, .4, 1)); rate = 20.0
 			elif blocking: Poses.block(rig, _t)
 			elif fight: Poses.guard(rig, _t); face = "angry"
-			elif suited and emote == "akimbo": Poses.akimbo(rig, _t)
+			elif emote != "": _emote()
 			else: Poses.idle(rig, _t, suited)
 	if held and mode != KO:
 		if held.is_long(): rig.arm(0, 34, 16, 6); rig.elbow(0, 104, 8); rig.grip(1.0, 0)
@@ -784,6 +828,15 @@ func _throw_pose() -> void:
 	rig.torso(20 * w - 34 * s); rig.head(6 * s)
 	for i in 2: rig.arm(i, 164 + 14 * w - 92 * s, 20); rig.elbow(i, 24 + 36 * w - 16 * s)
 	rig.grip(.1); rig.leg(0, -20 * s - 8, 18, -10, 8); rig.leg(1, 30 * s + 14, 36, 8, 8); rig.toff.y = -.08 * (w + s)
+
+
+func _emote() -> void:
+	match emote:
+		"akimbo": Poses.akimbo(rig, _t)
+		"cheer": Poses.cheer(rig, _t)
+		"point": Poses.point_up(rig, _t)
+		"arms": rig.clip("Idle_FoldArms_Loop", _t)
+		"fly": Poses.fly(rig, _t, .6, 0.0)
 
 
 func _hinted() -> void:

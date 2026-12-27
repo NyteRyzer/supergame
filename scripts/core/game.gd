@@ -12,18 +12,19 @@ const SAVE := "user://save.json"
 
 var s := {}
 var playing := false
-var hud: Node              # set by the HUD
+var hud: Hud               # set by the HUD
 var world: World
 var hero: Hero
 var crowd: Crowd
 var traffic: Traffic
-var director: Node
-var rooms: Node
+var director: Director
+var places: Places
+var main: Main
 var fx: Fx
 var paused_clock := false
 var touch := false
 var quiet := false         # tests: no saving
-var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 2, "shake": true}
+var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 2, "shake": true, "rumble": true}
 
 
 func _init() -> void:
@@ -34,7 +35,7 @@ func fresh() -> Dictionary:
 	var b := Rules.bal()
 	return {"v": 1, "name": "Alex Reyes", "hero_name": "Highrise", "body": "m", "look": {"skin": 1, "hair": "short", "hairc": 0, "top": "hoodie", "topc": "2f8f8a", "bottom": "jeans", "bottomc": "35507a", "extra": []},
 		"suit": "keystone", "owned": Rules.suits().starter.duplicate(), "wear": {}, "money": int(b.start_money), "day": 1, "hour": float(b.clock.start_hour), "path": "star", "home": "studio",
-		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": []}
+		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": [], "job": {}, "way": {}, "runs": {}, "mail": [], "chapter": 0}
 
 
 func _ready() -> void:
@@ -70,6 +71,12 @@ func new_day() -> void:
 		if st > 0: pay(st, "Student stipend")
 	day_started.emit(s.day)
 	save()
+
+
+## Moves the clock on, through midnight if need be.
+func skip(hours: float) -> void:
+	s.hour += hours
+	while s.hour >= 24.0: s.hour -= 24.0; new_day()
 
 
 func pay(n: int, why: String) -> void:
@@ -164,33 +171,54 @@ func bump(k: String) -> int:
 
 
 # ------------------------------------------------------------------ input map
+const KEYS := {
+	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sink": [KEY_CTRL, KEY_C], "fast": [KEY_SHIFT],
+	"dodge": [KEY_Q], "wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E], "suit": [KEY_T], "mask": [KEY_H],
+	"phone": [KEY_TAB, KEY_P], "map": [KEY_M], "menu": [KEY_ESCAPE], "fly": [KEY_X], "track": [KEY_G], "cast": [], "next_power": [], "prev_power": [],
+}
+const PADS := {"jump": JOY_BUTTON_A, "grab": JOY_BUTTON_B, "use": JOY_BUTTON_B, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_LEFT_SHOULDER, "cast": JOY_BUTTON_RIGHT_SHOULDER, "fly": JOY_BUTTON_LEFT_STICK, "sight": JOY_BUTTON_RIGHT_STICK,
+	"suit": JOY_BUTTON_DPAD_UP, "mask": JOY_BUTTON_DPAD_DOWN, "prev_power": JOY_BUTTON_DPAD_LEFT, "next_power": JOY_BUTTON_DPAD_RIGHT, "phone": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START}
+const AXES := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "block": [JOY_AXIS_TRIGGER_LEFT, 1.0], "sink": [JOY_AXIS_TRIGGER_LEFT, 1.0], "fast": [JOY_AXIS_TRIGGER_RIGHT, 1.0]}
+const KEY_TEXT := {"jump": "Space", "sink": "Ctrl", "fast": "Shift", "dodge": "Q", "wave": "1", "slam": "2", "heat": "3", "frost": "4", "sight": "5", "block": "R", "grab": "F", "use": "E", "suit": "T", "mask": "H", "phone": "Tab", "map": "M", "menu": "Esc", "light": "Left click", "heavy": "Right click", "fly": "X", "track": "G", "cast": "Middle click", "move": "WASD", "look": "Mouse"}
+const PAD_TEXT := {"jump": "A", "grab": "B", "use": "B", "light": "X", "heavy": "Y", "dodge": "LB", "cast": "RB", "wave": "RB", "slam": "RB", "heat": "RB", "frost": "RB", "sight": "R3", "fly": "L3", "suit": "D-pad up", "mask": "D-pad down", "phone": "View", "map": "View", "menu": "Menu", "block": "LT", "sink": "LT", "fast": "RT", "track": "View", "move": "Left stick", "look": "Right stick"}
+const TOUCH_TEXT := {"jump": "UP", "grab": "GRAB", "use": "USE", "light": "HIT", "heavy": "HEAVY", "dodge": "BOOST", "cast": "POWER", "wave": "POWER", "slam": "POWER", "heat": "POWER", "frost": "POWER", "suit": "SUIT", "mask": "MASK", "phone": "PHONE", "map": "MAP", "menu": "MENU", "block": "GUARD", "sink": "DOWN", "fast": "FAST", "fly": "FLY", "sight": "X-RAY", "track": "PHONE", "move": "Left thumb", "look": "Right thumb"}
+
+var pad := false            # the last thing touched was a controller
+
+
 func _actions() -> void:
-	var keys := {
-		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sink": [KEY_CTRL, KEY_C], "fast": [KEY_SHIFT],
-		"dodge": [KEY_Q], "wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "hear": [KEY_6], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E], "suit": [KEY_T], "mask": [KEY_H], "phone": [KEY_TAB, KEY_P], "map": [KEY_M], "menu": [KEY_ESCAPE], "fly": [KEY_X],
-	}
-	var pads := {"jump": JOY_BUTTON_A, "sink": JOY_BUTTON_B, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "fast": JOY_BUTTON_LEFT_STICK, "dodge": JOY_BUTTON_LEFT_SHOULDER, "grab": JOY_BUTTON_RIGHT_SHOULDER, "suit": JOY_BUTTON_DPAD_UP, "mask": JOY_BUTTON_DPAD_LEFT, "wave": JOY_BUTTON_DPAD_RIGHT, "slam": JOY_BUTTON_DPAD_DOWN, "phone": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START, "use": JOY_BUTTON_RIGHT_STICK}
-	for a: String in keys:
+	for a: String in KEYS:
 		_act(a)
-		for k: int in keys[a]:
+		for k: int in KEYS[a]:
 			var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
-	for a: String in ["light", "heavy"]:
-		_act(a)
-		var m := InputEventMouseButton.new(); m.button_index = MOUSE_BUTTON_LEFT if a == "light" else MOUSE_BUTTON_RIGHT; InputMap.action_add_event(a, m)
-	for a: String in pads:
-		var j := InputEventJoypadButton.new(); j.button_index = pads[a]; InputMap.action_add_event(a, j)
-	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "block": [JOY_AXIS_TRIGGER_LEFT, 1.0], "fast": [JOY_AXIS_TRIGGER_RIGHT, 1.0]}
-	for a: String in axes:
-		var j := InputEventJoypadMotion.new(); j.axis = axes[a][0]; j.axis_value = axes[a][1]; InputMap.action_add_event(a, j)
+	for q: Array in [["light", MOUSE_BUTTON_LEFT], ["heavy", MOUSE_BUTTON_RIGHT], ["cast", MOUSE_BUTTON_MIDDLE], ["next_power", MOUSE_BUTTON_WHEEL_DOWN], ["prev_power", MOUSE_BUTTON_WHEEL_UP]]:
+		_act(q[0])
+		var m := InputEventMouseButton.new(); m.button_index = q[1]; InputMap.action_add_event(q[0], m)
+	for a: String in PADS:
+		var j := InputEventJoypadButton.new(); j.button_index = PADS[a]; j.device = -1; InputMap.action_add_event(a, j)
+	for a: String in AXES:
+		var j := InputEventJoypadMotion.new(); j.axis = AXES[a][0]; j.axis_value = AXES[a][1]; j.device = -1; InputMap.action_add_event(a, j)
 
 
 func _act(a: String) -> void:
 	if not InputMap.has_action(a): InputMap.add_action(a, .25)
 
 
-## What to show for a control in prompts.
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .4): pad = true
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3.0): pad = false
+
+
+## What to call a control in prompts, for whatever the player is holding.
 func key(a: String) -> String:
-	return {"jump": "Space", "sink": "Ctrl", "fast": "Shift", "dodge": "Q", "wave": "1", "slam": "2", "heat": "3", "frost": "4", "sight": "5", "hear": "6", "block": "R", "grab": "F", "use": "E", "suit": "T", "mask": "H", "phone": "Tab", "map": "M", "menu": "Esc", "light": "Left click", "heavy": "Right click", "fly": "X"}.get(a, a)
+	return (PAD_TEXT if pad else TOUCH_TEXT if touch else KEY_TEXT).get(a, a)
+
+
+## Short buzz on a controller or phone.
+func rumble(weak: float, strong: float, secs: float) -> void:
+	if not opts.get("rumble", true): return
+	if pad: Input.start_joy_vibration(0, weak, strong, secs)
+	elif touch and strong > .4: Input.vibrate_handheld(int(secs * 160.0))
 
 
 ## A beat of frozen time on a hard hit. Never in shared cities, where it would desync.
@@ -203,6 +231,18 @@ func hitstop(secs: float) -> void:
 
 func crowd_look(p: Vector3) -> void:
 	if crowd: crowd.wow(p, 60.0)
+
+
+## Headlines and gossip about what you just did. Feeds the phone and the newsroom.
+func story(kind: String, n: int, grade: float, where: String) -> void:
+	s.fronts.push_front({"kind": kind, "n": n, "grade": grade, "where": where, "day": s.day, "suit": Rules.suits().suits[s.suit].name})
+	s.fronts = s.fronts.slice(0, 12)
+	bump(kind)
+	for t: String in Chatter.about(kind, n, grade, where): post(t)
+
+
+func post(t: String) -> void:
+	s.msgs.push_front({"who": Chatter.handle(), "text": t, "day": s.day, "hour": s.hour, "new": true}); s.msgs = s.msgs.slice(0, 30)
 
 
 signal knocked

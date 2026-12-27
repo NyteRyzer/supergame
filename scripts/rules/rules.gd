@@ -68,6 +68,11 @@ static func shift_pay(photo: float, headline: float, hour: float) -> int:
 	return int(roundf(p))
 
 
+## An editor who trusts you pays a little better: 0.85 to 1.15.
+static func trust_factor(trust: float) -> float:
+	return .85 + clampf(trust, 0, 100) * .003
+
+
 static func gpa(marks: Array) -> float:
 	if marks.is_empty(): return 0.0
 	var t := 0.0
@@ -165,9 +170,10 @@ static func crowd(h: float) -> float:
 static func pick_incident(r: float, recent: Array, heroics: int) -> String:
 	var t := 0.0; var pool := {}
 	for k: String in bal().incidents:
-		if k in recent: continue
+		if k in recent or bal().incidents[k].weight <= 0: continue
 		if k == "machine" and heroics < 3: continue
 		if k == "robbery" and heroics < 1: continue
+		if k == "airliner" and heroics < 5: continue
 		pool[k] = float(bal().incidents[k].weight); t += pool[k]
 	r *= t
 	for k: String in pool:

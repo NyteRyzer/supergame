@@ -1,0 +1,341 @@
+class_name Hud
+extends CanvasLayer
+## Everything printed over the game: captions, bars, the map, the scanner, prompts and result covers.
+
+var modal := false            # a screen is open and owns the controls
+var board: Board
+var mini: MiniMap
+var root: Control
+var screens: Array[Control] = []
+var toasts: Array = []        # [text, tone, age]
+var pays: Array = []          # [amount, why, age]
+var radio := {}               # the current scanner call
+var cover := {}               # result card
+var banner := ""              # district or chapter caption
+var banner_t := 9.0
+var prompt := ""              # what the use button does here
+var goal := {}                # objective {text, pos}
+var hint := ""
+var hint_t := 0.0
+var combo := 0
+var combo_t := 0.0
+var _area := ""
+var fade: ColorRect
+var touch: TouchPad
+var cool := 0.0              # a moment after a page closes, so its last press is not a jump
+var hidden := false
+
+
+func _ready() -> void:
+	layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = Ink.theme(); add_child(root)
+	board = Board.new(); board.hud = self; board.set_anchors_preset(Control.PRESET_FULL_RECT); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(board)
+	mini = MiniMap.new(); mini.hud = self; mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(mini)
+	fade = ColorRect.new(); fade.color = Ink.LINE; fade.color.a = 0; fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(fade)
+	Game.hud = self
+	touch = TouchPad.new(); root.add_child(touch); root.move_child(touch, 1)
+	if Game.director: wire()
+
+
+## Listens to the game once the world exists.
+func wire() -> void:
+	Game.toast.connect(func(t: String, tone: String) -> void: toasts.push_front([t, tone, 0.0]); toasts = toasts.slice(0, 4))
+	Game.money_changed.connect(func(n: int, why: String) -> void: pays.push_front([n, why, 0.0]); pays = pays.slice(0, 4); Sfx.play("cash" if n > 0 else "spend"))
+	Game.progressed.connect(func(kind: String, lv: int) -> void: toasts.push_front([("Hero" if kind == "hero" else "Civilian") + " level %d" % lv, "level", 0.0]); Sfx.play("level"))
+	Game.director.called.connect(func(i: Incident) -> void:
+		if not Game.opts.get("scanner", true) and Game.s.path != "hero": return
+		Game.rumble(.6, .5, .3)
+		radio = {"t": 0.0, "i": i, "title": i.title(), "where": Plan.corner(i.pos)})
+	Game.director.settled.connect(func(i: Incident, ok: bool, r: Dictionary) -> void:
+		radio = {}
+		if r.there: cover = r.merged({"t": 0.0, "ok": ok, "title": i.title(), "saved": i.saved, "total": i.total, "kind": i.kind, "crooks": i is Crooks or (i is Chase and i.kind == "getaway")}))
+
+
+func toast_mask() -> void: pass
+
+
+# ------------------------------------------------------------------ screens
+func open(c: Control) -> void:
+	c.theme = Ink.theme(); root.add_child(c); root.move_child(fade, -1); screens.append(c); modal = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	focus_first(c)
+
+
+func focus_first(c: Control) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(c) or not Game.pad: return
+	for b: Control in c.find_children("*", "Control", true, false):
+		if b.focus_mode == Control.FOCUS_ALL and b.is_visible_in_tree() and not (b is Button and b.disabled): b.grab_focus(); return
+
+
+func close(c: Control) -> void:
+	screens.erase(c)
+	if is_instance_valid(c): c.queue_free()
+	modal = not screens.is_empty(); cool = .16
+	if modal: focus_first(screens.back())
+	if not modal and not Game.touch and Game.playing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func fade_through(mid: Callable, words := "") -> void:
+	var tw := create_tween(); tw.tween_property(fade, "color:a", 1.0, .28); await tw.finished
+	if words != "": banner = words; banner_t = 0.0
+	await mid.call()
+	await get_tree().process_frame
+	tw = create_tween(); tw.tween_property(fade, "color:a", 0.0, .4)
+
+
+func hit() -> void: combo += 1; combo_t = 2.6
+
+
+# ------------------------------------------------------------------ frame
+func _process(dt: float) -> void:
+	for a: Array in toasts: a[2] += dt
+	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < 5.5)
+	for a: Array in pays: a[2] += dt
+	pays = pays.filter(func(a: Array) -> bool: return a[2] < 3.6)
+	cool -= dt; banner_t += dt; hint_t -= dt; combo_t -= dt
+	if combo_t < 0.0: combo = 0
+	if not radio.is_empty():
+		radio.t += dt
+		if radio.t > 9.0: radio = {}
+	if not cover.is_empty():
+		cover.t += dt
+		if cover.t > 5.5: cover = {}
+	var h := Game.hero
+	if h == null: return
+	if not h.indoors and Game.playing:
+		var a := Plan.area(h.global_position)
+		if a != _area and h.global_position.y < 260.0: _area = a; if banner_t > 4.0: banner = a; banner_t = 0.0
+	if Input.is_action_just_pressed("track") and Game.director.now: Game.director.tracking = not Game.director.tracking; Sfx.play("tick")
+	var show := Game.playing and screens.is_empty() and not hidden
+	board.visible = show; mini.visible = show and not h.indoors
+	board.queue_redraw(); mini.queue_redraw()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if modal or not Game.playing: return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Game.hero.eye.look(e.relative.x, e.relative.y)
+	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+class Board extends Control:
+	var hud: Hud
+	var _t := 0.0
+
+	func _process(dt: float) -> void: _t += dt
+
+	func _draw() -> void:
+		var h := Game.hero; if h == null or Game.world == null: return
+		var w := size.x; var hh := size.y; var S := Game.s
+		_marks(h)
+		# time and place, like a narration caption
+		var line := "%s, %s" % [Rules.weekday(S.day), Rules.clock_text(S.hour)]
+		var cw := Ink.width(line, 24, true) + 34
+		Ink.panel(self, Rect2(22, 20, cw, 38), Ink.SUN, 5)
+		Ink.text(self, Vector2(38, 48), line, 24, Ink.LINE, true)
+		var sub: String = hud.goal.get("text", "")
+		if sub != "":
+			var lines := _wrap(sub, 17, 300); Ink.panel(self, Rect2(22, 66, 324, 16 + lines.size() * 21), Ink.PAPER, 0, 3, 4)
+			for i in lines.size(): Ink.text(self, Vector2(34, 88 + i * 21), lines[i], 17)
+		# money
+		var m := Ink.money(S.money); var mw := Ink.width(m, 34, true)
+		Ink.text(self, Vector2(w - 26 - mw, 52), m, 34, Color("fff3c0") if S.money >= 0 else Color("ff9a8a"), true, 12, Ink.LINE)
+		var y := 84.0
+		for a: Array in hud.pays:
+			var k: float = clampf(a[2] * 6.0, 0, 1); var al := clampf((3.6 - a[2]) * 2.0, 0, 1)
+			var s: String = ("+" if a[0] > 0 else "") + Ink.money(a[0]) + "  " + a[1]
+			Ink.text(self, Vector2(w - 26 + (1 - k) * 60, y), s, 19, Color("e9ffd8" if a[0] > 0 else "ffd8ce", al), false, 8, Color(Ink.LINE, al), HORIZONTAL_ALIGNMENT_RIGHT); y += 25
+		_hero_bars(h, w, hh)
+		_powers(h, w, hh)
+		_prompts(h, w, hh)
+		_incident(w)
+		_radio(w, hh)
+		_toasts(w, hh)
+		if not hud.cover.is_empty(): _cover(w, hh)
+		if hud.banner_t < 3.4 and hud.banner != "":
+			var k := clampf(hud.banner_t * 5.0, 0, 1) * clampf((3.4 - hud.banner_t) * 4.0, 0, 1)
+			Ink.text(self, Vector2(w * .5, hh * .27), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
+		if hud.combo >= 3:
+			var p := Vector2(w - 150, hh * .40); var r := 46.0 + sin(_t * 18) * 3.0 * clampf(hud.combo_t - 2.2, 0, 1) * 2
+			Ink.burst(self, p, r, Ink.SUN, 11, _t * .3); Ink.text(self, p + Vector2(0, 14), "x%d" % hud.combo, 40, Ink.RED, true, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		if h.suited and not h.busy() and (h.beam != "" or h.held or h.mode == Hero.FLY):
+			var c := size * .5; draw_arc(c, 9, 0, TAU, 20, Ink.LINE, 5, true); draw_arc(c, 9, 0, TAU, 20, Color("fffaf0"), 2, true)
+
+	func _wrap(s: String, sz: int, wd: float) -> Array:
+		var out := []; var cur := ""
+		for word in s.split(" "):
+			if Ink.width(cur + " " + word, sz) > wd and cur != "": out.append(cur); cur = word
+			else: cur = word if cur == "" else cur + " " + word
+		out.append(cur); return out
+
+	func _hero_bars(h: Hero, w: float, hh: float) -> void:
+		if not (h.suited or h.hp < h.max_hp() - 1.0 or h.mode == Hero.FLY or h.held): return
+		var x := 230.0 if not Game.touch else 330.0; var y := hh - 74
+		Ink.text(self, Vector2(x, y - 6), (Game.s.hero_name if h.suited else Game.s.name).to_upper(), 24, Color("fffaf0"), true, 10, Ink.LINE)
+		Ink.bar(self, Rect2(x, y + 4, 250, 17), h.hp / h.max_hp(), Ink.RED if h.hp > h.max_hp() * .3 or fmod(_t, .4) < .2 else Color("ffb0a0"))
+		Ink.bar(self, Rect2(x, y + 30, 190, 11), h.charge / 100.0, Ink.SUN)
+		Ink.text(self, Vector2(x + 200, y + 42), "LOAD", 16, Color("fffaf0"), true, 7, Ink.LINE)
+		if h.suited:
+			var wr := Game.wear()
+			Ink.text(self, Vector2(x + 262, y + 21), "Suit %d%%" % int((1.0 - wr) * 100.0), 16, Color("ffd8ce") if wr > .6 else Color("fffaf0"), false, 7, Ink.LINE)
+		if not h.masked and (h.mode == Hero.FLY or h.held or h.suited):
+			Ink.text(self, Vector2(x + 262, y + 41), "No mask: $20 if seen", 15, Color("ffb0a0"), false, 7, Ink.LINE)
+
+	func _powers(h: Hero, w: float, hh: float) -> void:
+		if not h.suited and h.mode != Hero.FLY: return
+		if Game.touch and not Game.pad: return
+		var ids := ["wave", "slam", "heat", "frost", "sight"]; var x := w - 26.0 - ids.size() * 62.0; var y := hh - 80.0
+		var art := {"wave": "8fdbe0", "slam": "e0a03a", "heat": "f2703a", "frost": "cfeef6", "sight": "3a6fb0"}
+		for i in ids.size():
+			var id: String = ids[i]; var own := Game.tier(id) > 0; var r := Rect2(x + i * 62, y, 52, 52); var on := h.pick == id and own
+			Ink.panel(self, r.grow(3) if on else r, Color(art[id]) if own else Color("7a7086"), 0, 5 if on else 3, 4)
+			_glyph(id, r.get_center(), own)
+			var cd: float = h._cd.get(id, 0.0)
+			if cd > 0.0: draw_rect(Rect2(r.position, Vector2(52, 52 * clampf(cd / 1.4, 0, 1))), Color(Ink.LINE, .55))
+			if not Game.pad: Ink.text(self, r.position + Vector2(4, 16), str(i + 1), 15, Color("fffaf0"), true, 7, Ink.LINE)
+		Ink.text(self, Vector2(x + ids.size() * 62 - 10, y - 10), Rules.bal().powers[h.pick].name if Game.tier(h.pick) else "", 18, Color("fffaf0"), true, 8, Ink.LINE, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	func _glyph(id: String, c: Vector2, own: bool) -> void:
+		var k := Ink.LINE if own else Color("4a4058")
+		match id:
+			"wave": for i in 3: draw_arc(c + Vector2(-14, 0), 9.0 + i * 8.0, -.8, .8, 12, k, 4, true)
+			"slam": draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -18), c + Vector2(7, -18), c + Vector2(7, 0), c + Vector2(15, 0), c + Vector2(0, 14), c + Vector2(-15, 0), c + Vector2(-7, 0)]), k); draw_line(c + Vector2(-18, 18), c + Vector2(18, 18), k, 4)
+			"heat": for s: float in [-6.0, 6.0]: draw_line(c + Vector2(-18, s), c + Vector2(18, s * 1.6), k, 5); draw_circle(c + Vector2(-16, s), 5, k)
+			"frost": for i in 3: var a := i * PI / 3; draw_line(c - Vector2(cos(a), sin(a)) * 18, c + Vector2(cos(a), sin(a)) * 18, k, 4)
+			"sight": draw_arc(c + Vector2(0, 8), 20, PI + .5, TAU - .5, 14, Color("fffaf0") if own else k, 4, true); draw_arc(c - Vector2(0, 8), 20, .5, PI - .5, 14, Color("fffaf0") if own else k, 4, true); draw_circle(c, 6, Color("fffaf0") if own else k)
+
+	func _prompts(h: Hero, w: float, hh: float) -> void:
+		if h.busy(): return
+		var list := []
+		if hud.prompt != "": list.append([Game.key("use"), hud.prompt])
+		if not h._near.is_empty() and not (hud.prompt != "" and Game.pad) and (h.suited or h._near.do in ["person", "brace", "release", "down", "drop", "scenery", "car"]): list.append([Game.key("grab"), h._near.label])
+		if h.held: list.append([Game.key("light"), "Swing" if h.held.is_long() else "Throw"]); if h.held.is_long(): list.append([Game.key("heavy"), "Throw"])
+		if h.gripped: list.append([Game.key("light"), "Throw"])
+		var y := hh - 96.0 - (30.0 if Game.touch else 0.0)
+		if hud.hint_t > 0.0 and hud.hint != "":
+			var lines := _wrap(hud.hint, 20, 560); var bw := 0.0
+			for s: String in lines: bw = maxf(bw, Ink.width(s, 20))
+			var r := Rect2(w * .5 - bw * .5 - 18, hh * .70 - lines.size() * 25, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
+			for i in lines.size(): Ink.text(self, Vector2(w * .5, r.position.y + 28 + i * 25), lines[i], 20, Ink.LINE, false, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		for i in list.size():
+			var q: Array = list[list.size() - 1 - i]; var kw := maxf(Ink.width(q[0], 20) + 14, 30.0); var tw := Ink.width(q[1], 21); var x := w * .5 - (kw + 10 + tw) * .5
+			Ink.key(self, Vector2(x, y), q[0]); Ink.text(self, Vector2(x + kw + 10, y), q[1], 21, Color("fffaf0"), false, 10, Ink.LINE); y -= 36
+
+	func _incident(w: float) -> void:
+		var i := Game.director.now if Game.director else null
+		if i == null or not Game.director.tracking: return
+		var t := i.title().to_upper(); var tw := maxf(Ink.width(t, 26, true) + 40, 250); var x := w * .5 - tw * .5
+		Ink.panel(self, Rect2(x, 16, tw, 36), Ink.RED, 6); Ink.text(self, Vector2(w * .5, 44), t, 26, Color("fffaf0"), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.bar(self, Rect2(x + 4, 62, tw - 8, 9), i.time / i.limit, Ink.SUN if i.time > 20.0 or fmod(_t, .5) < .25 else Color("ffffff"))
+		var st := i.status(); if st == "": st = Plan.corner(i.pos)
+		Ink.text(self, Vector2(w * .5, 98), st, 21, Color("fffaf0"), true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		if i.arrived and i.note != "": Ink.text(self, Vector2(w * .5, 122), i.note, 17, Color("fff3c0"), false, 9, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+
+	## World markers, pinned to the screen edge when out of view.
+	func _marks(h: Hero) -> void:
+		var cam := get_viewport().get_camera_3d(); if cam == null: return
+		var list := []
+		var i := Game.director.now if Game.director else null
+		if i and Game.director.tracking and not h.indoors:
+			for p: Vector3 in i.marks(): list.append([p, "!", Ink.RED])
+		if hud.goal.has("pos") and not h.indoors: list.append([hud.goal.pos, "*", Ink.SUN])
+		for q: Array in list:
+			var p: Vector3 = q[0]; var d := h.global_position.distance_to(p); var v := cam.global_transform.affine_inverse() * p
+			var s := cam.unproject_position(p); var c := size * .5; var off := v.z > -.5 or not Rect2(Vector2(60, 60), size - Vector2(120, 170)).has_point(s)
+			if off:
+				var dir := Vector2(v.x, -v.y).normalized(); if v.z > 0 and dir.length() < .1: dir = Vector2.DOWN
+				var lim := size * .5 - Vector2(80, 110); var k := minf(lim.x / maxf(absf(dir.x), .001), lim.y / maxf(absf(dir.y), .001)); s = c + dir * k
+				var a := dir.angle(); draw_colored_polygon(PackedVector2Array([s + Vector2.from_angle(a) * 34, s + Vector2.from_angle(a + 2.5) * 20, s + Vector2.from_angle(a - 2.5) * 20]), Ink.LINE)
+			var r := 15.0 + sin(_t * 5.0) * 1.5
+			if d < 14.0 and not off: r = 9.0
+			Ink.burst(self, s, r, q[2], 9, _t * .4); Ink.text(self, s + Vector2(0, 8), q[1], int(r * 1.4), Color("fffaf0") if q[1] == "!" else Ink.LINE, true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+			if d > 25.0: Ink.text(self, s + Vector2(0, 38), "%d m" % int(d) if d < 1000 else "%.1f km" % (d / 1000.0), 16, Color("fffaf0"), false, 8, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		if h.sight: _sight(h, cam)
+
+	## Blueprint: people and trouble through the walls.
+	func _sight(h: Hero, cam: Camera3D) -> void:
+		var reach := Game.stat("sight", "reach")
+		var list := []
+		for f in Foe.all: if not f.down: list.append([f.center(), f.reach, Color("ff7a4a")])
+		for p in Game.crowd.people: if p.visible: list.append([p.global_position + Vector3(0, 1.0, 0), .45, Color("ffe07a") if not p.free else Color("cfeef6")])
+		for q: Array in list:
+			var d := cam.global_position.distance_to(q[0])
+			if d > reach or cam.is_position_behind(q[0]): continue
+			var s := cam.unproject_position(q[0]); var r: float = clampf(620.0 * q[1] / d, 3.0, 120.0)
+			draw_circle(s - Vector2(0, r * 1.45), r * .52, q[2]); draw_rect(Rect2(s - Vector2(r * .62, r * .85), Vector2(r * 1.24, r * 1.5)), q[2]); draw_rect(Rect2(s + Vector2(-r * .5, r * .65), Vector2(r * .4, r * 1.2)), q[2]); draw_rect(Rect2(s + Vector2(r * .1, r * .65), Vector2(r * .4, r * 1.2)), q[2])
+
+	func _radio(w: float, hh: float) -> void:
+		var r := hud.radio; if r.is_empty(): return
+		var i: Incident = r.i; if not is_instance_valid(i): return
+		var k := clampf(r.t * 5.0, 0, 1) * clampf((9.0 - r.t) * 4.0, 0, 1); var x := w - 366.0 * k + 0.0; var y := hh * .30
+		Ink.panel(self, Rect2(x, y, 344, 118), Ink.NIGHT, 0, 4, 6)
+		draw_rect(Rect2(x + 4, y + 4, 336, 26), Ink.RED if fmod(_t, .5) < .25 else Color("3a6fb0")); Ink.text(self, Vector2(x + 14, y + 25), "POLICE SCANNER", 20, Color("fffaf0"), true)
+		for b in 9: var bh := 4.0 + absf(sin(_t * 9.0 + b * 1.7)) * 14.0; draw_rect(Rect2(x + 236 + b * 11, y + 24 - bh, 6, bh), Color("fffaf0"))
+		Ink.text(self, Vector2(x + 14, y + 57), r.title, 24, Ink.SUN, true)
+		var extra := ""
+		if Game.tier("hear") >= 2: extra = ", %d in danger" % i.total
+		Ink.text(self, Vector2(x + 14, y + 80), r.where + ", %d m" % int(Game.hero.global_position.distance_to(i.pos)) + extra, 16, Color("fffaf0"))
+		var pay := int(Rules.bal().incidents[i.kind].bounty * Rules.bal().paths[Game.s.path].bounty)
+		Ink.text(self, Vector2(x + 14, y + 104), "Pays about $%d" % pay, 16, Color("cfe9a8")); Ink.text(self, Vector2(x + 330, y + 104), "%s %s" % [Game.key("track"), "untrack" if Game.director.tracking else "track"], 16, Color("fffaf0"), false, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	func _toasts(w: float, hh: float) -> void:
+		var y := 170.0
+		for a: Array in hud.toasts:
+			var k: float = clampf(a[2] * 6.0, 0, 1) * clampf((5.5 - a[2]) * 3.0, 0, 1); var lines := _wrap(a[0], 17, 290); var fill: Color = {"bad": Color("ffcfc0"), "level": Ink.SUN, "good": Color("d6efb4")}.get(a[1], Ink.PAPER)
+			var r := Rect2(22 - (1 - k) * 360, y, 316, 16 + lines.size() * 21); Ink.panel(self, r, fill, 0, 3, 4)
+			for i in lines.size(): Ink.text(self, r.position + Vector2(12, 23 + i * 21), lines[i], 17)
+			y += r.size.y + 12
+
+	## The result, laid out like an issue cover.
+	func _cover(w: float, hh: float) -> void:
+		var c := hud.cover; var k := clampf(c.t * 5.0, 0, 1) * clampf((5.5 - c.t) * 4.0, 0, 1); var x := w * .5 - 210.0; var y := hh * .5 - 128.0 + (1 - k) * 60.0
+		if k < .02: return
+		Ink.panel(self, Rect2(x, y, 420, 226), Ink.SUN if c.ok else Color("b9aebc"), 0, 5, 9)
+		draw_rect(Rect2(x + 5, y + 5, 410, 50), Ink.RED if c.ok else Ink.DIM); Ink.text(self, Vector2(w * .5, y + 43), ("SAVED THE DAY!" if c.ok else "THEY GOT AWAY!" if c.crooks else "NOT THIS TIME!"), 36, Color("fffaf0"), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.burst(self, Vector2(x + 335, y + 138), 62, Color("fffaf0"), 13, _t * .2); Ink.text(self, Vector2(x + 335, y + 163), c.letter, 66, Ink.RED, true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.text(self, Vector2(x + 22, y + 88), c.title, 24, Ink.LINE, true)
+		if not c.crooks: Ink.text(self, Vector2(x + 22, y + 116), "%d of %d safe" % [c.saved, c.total], 19)
+		if c.ok: Ink.text(self, Vector2(x + 22, y + 152), "+$%d" % c.cash, 38, Ink.TEAL, true); Ink.text(self, Vector2(x + 22, y + 182), "+%d hero XP" % c.xp, 20)
+		else: Ink.text(self, Vector2(x + 22, y + 152), "No pay for that one.", 19)
+
+
+class MiniMap extends Control:
+	var hud: Hud
+	const R := 190.0
+
+	func _process(_d: float) -> void:
+		var s := 178.0; size = Vector2(s, s); position = Vector2(24, get_parent_control().size.y - s - 24) if not Game.touch else Vector2(24, 170 if hud.toasts.is_empty() else -400); clip_contents = true
+
+	func _draw() -> void:
+		var h := Game.hero; if h == null: return
+		var c := size * .5; var k := size.x * .5 / R; var p := h.global_position; var yaw := h.eye.yaw
+		var to := func(q: Vector3) -> Vector2: return c + Vector2(q.x - p.x, q.z - p.z).rotated(yaw) * k
+		draw_rect(Rect2(Vector2.ZERO, size), Color("5d5574") if Plan.in_city(p) else Color("9fc070"))
+		if Plan.in_city(p):
+			var b0 := Plan.block_at(p)
+			for i in range(b0.x - 3, b0.x + 4):
+				for j in range(b0.y - 3, b0.y + 4):
+					if absi(i) > Plan.NX or absi(j) > Plan.NZ: _slab(to, Vector3(i * 88.0, 0, j * 88.0), 44.0, Color("3f9aa8")); continue
+					var kd := Plan.district(Vector2i(i, j)); _slab(to, Vector3(i * 88.0, 0, j * 88.0), 44.0 if kd == "river" else 36.0, Color("3f9aa8") if kd == "river" else Color("8fc06a") if kd in ["park", "quad", "memorial"] else Color("d9cbb4"))
+		else:
+			_slab(to, Vector3(clampf(p.x, Plan.TOWN.x, -930), 0, Plan.HIGHWAY_Z), 0.0, Color("5d5574"))
+			var a: Vector2 = to.call(Vector3(p.x - 400, 0, Plan.HIGHWAY_Z)); var b: Vector2 = to.call(Vector3(minf(p.x + 400, -900), 0, Plan.HIGHWAY_Z)); draw_line(a, b, Color("5d5574"), 12 * k * 1.2)
+		for id: String in Plan.PLACES:
+			var q: Vector3 = Plan.PLACES[id].pos; if Vector2(q.x - p.x, q.z - p.z).length() < R * 1.3: _dot(to.call(q), Ink.SUN if id != Game.s.home else Ink.TEAL, 6)
+		for n: String in Plan.SIGHTS:
+			var q: Vector3 = Plan.SIGHTS[n]; if not n in Game.s.cards and Vector2(q.x - p.x, q.z - p.z).length() < R * 1.3: _dot(to.call(q), Color("8fdbe0"), 6)
+		if Game.director and Game.director.now and Game.director.tracking: _edge(to.call(Game.director.now.pos), Ink.RED)
+		if hud.goal.has("pos"): _edge(to.call(hud.goal.pos), Ink.SUN)
+		var a := h.yaw - yaw; var f := Vector2(0, -1).rotated(-a)
+		draw_colored_polygon(PackedVector2Array([c + f * 13, c + f.rotated(2.4) * 11, c - f * 3, c + f.rotated(-2.4) * 11]), Ink.LINE); draw_colored_polygon(PackedVector2Array([c + f * 9, c + f.rotated(2.4) * 7, c - f * 2, c + f.rotated(-2.4) * 7]), Ink.ORANGE)
+		var nn: Vector2 = c + Vector2(0, -1).rotated(yaw) * (size.x * .5 - 14); Ink.text(self, nn + Vector2(0, 6), "N", 17, Color("fffaf0"), true, 7, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_rect(Rect2(Vector2.ZERO, size), Ink.LINE, false, 9)
+
+	func _slab(to: Callable, q: Vector3, r: float, k: Color) -> void:
+		if r <= 0.0: return
+		draw_colored_polygon(PackedVector2Array([to.call(q + Vector3(-r, 0, -r)), to.call(q + Vector3(r, 0, -r)), to.call(q + Vector3(r, 0, r)), to.call(q + Vector3(-r, 0, r))]), k)
+
+	func _dot(v: Vector2, k: Color, r: float) -> void: draw_circle(v, r + 2.5, Ink.LINE); draw_circle(v, r, k)
+
+	func _edge(v: Vector2, k: Color) -> void:
+		var m := 16.0; v = Vector2(clampf(v.x, m, size.x - m), clampf(v.y, m, size.y - m)); Ink.burst(self, v, 11, k, 7)

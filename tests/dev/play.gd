@@ -7,11 +7,18 @@ var n := 0
 
 
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[0]
-	Game.quiet = true
-	main = Main.new(); add_child(main)
-	await main.assemble(func(_p: float) -> void: pass)
-	var h := main.hero; Game.playing = true; Game.paused_clock = true
+	var a := OS.get_cmdline_user_args(); out = a[0]; var text := FileAccess.get_file_as_string(a[1]); var real := text.begins_with("real")
+	Game.quiet = true; seed(5)
+	main = Main.new(); if not real: main.set_meta("bare", true)
+	add_child(main)
+	if real:
+		while Game.hud == null or Game.hud.screens.is_empty() or not (Game.hud.screens[0] as Title).ready_: await get_tree().process_frame
+	else:
+		await main.assemble(func(_p: float) -> void: pass)
+		Game.playing = true; Game.director.enabled = false; Game.paused_clock = true; Game.s.tut = 4
+	var h := main.hero
+	Game.director.settled.connect(func(i: Incident, ok: bool, r: Dictionary) -> void: print("push settled ", i.kind, " ok=", ok, " ", r))
+	Game.toast.connect(func(t: String, _k: String) -> void: print("push toast: ", t)); Game.money_changed.connect(func(n: int, w: String) -> void: print("push money %+d %s" % [n, w]))
 	for line in FileAccess.get_file_as_string(a[1]).split("\n"):
 		var w := line.strip_edges().split(" ", false)
 		if w.is_empty(): continue
@@ -27,6 +34,34 @@ func _ready() -> void:
 					var d: float = it[i].xf.origin.distance_to(h.global_position)
 					if it[i].kind == w[1] and d < bd: bd = d; best = i
 				h.global_position = it[best].xf.origin + Vector3(float(w[2]), .1, float(w[3])); main.eye.snap()
+			"real": pass
+			"hud": var hd := Hud.new(); main.add_child(hd); main.move_child(hd, 0)
+			"clock": Game.paused_clock = w[1] == "off"
+			"director": Game.director.enabled = w[1] == "on"
+			"click":       # press the visible button whose text starts like this
+				var want := line.strip_edges().substr(6); var hit: Button = null
+				for b: Button in Game.hud.find_children("*", "Button", true, false):
+					var t: String = b.text if b.text != "" else (b.id if b is AppIcon else "")
+					if b.is_visible_in_tree() and not b.disabled and t.begins_with(want) and not b.is_queued_for_deletion(): hit = b
+				if hit: hit.pressed.emit()
+				else: print("push NO BUTTON ", want, "; there are ", Game.hud.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree()).map(func(b: Button) -> String: return b.text.replace("\n", " / ").left(24)))
+				await _wait(.3)
+			"event":       # a real input event, for menus
+				for on in [true, false]: var ev := InputEventAction.new(); ev.action = w[1]; ev.pressed = on; Input.parse_input_event(ev); await _wait(.1)
+			"touch": Game.touch = true; Game.pad = false
+			"pad": Game.pad = true
+			"place": var q: Vector3 = Plan.PLACES[w[1]].pos; h.global_position = Vector3(q.x, Plan.ground(q.x, q.z + 1.5) + .1, q.z + 1.5); h.velocity = Vector3.ZERO; main.eye.yaw = 0; h.yaw = 0; h.rotation.y = 0; main.eye.snap()
+			"spot":        # stand at something in the room
+				for sp: Dictionary in Game.places.room.spots: if (sp.id as String).begins_with(w[1]): h.global_position = Room.BASE + sp.p
+			"goal": print("push goal ", Goals.now(), " tut ", Game.s.tut, " prompt '", Game.hud.prompt, "' indoors ", h.indoors, " hour ", snappedf(Game.s.hour, .1), " day ", Game.s.day, " screens ", Game.hud.screens.size())
+			"incident":
+				var inc := Game.director.call_out(w[1]); print("push incident ", w[1], " at ", inc.pos if inc else "nowhere")
+			"goto":        # beside the incident: right, up, back
+				var ip: Vector3 = Game.director.now.marks()[0] if Game.director.now else h.global_position
+				h.global_position = ip + Vector3(float(w[1]), float(w[2]), float(w[3])); var dd := ip - h.global_position
+				main.eye.yaw = atan2(-dd.x, -dd.z); h.yaw = main.eye.yaw; h.rotation.y = h.yaw; main.eye.pitch = atan2(dd.y, Vector2(dd.x, dd.z).length()) - .1; h.velocity = Vector3.ZERO; main.eye.snap()
+			"mode": h.mode = int(w[1])
+			"info": print("shot info ", Game.director.now.kind if Game.director.now else "none", " ", Game.director.now.status() if Game.director.now else "", " t ", int(Game.director.now.time) if Game.director.now else 0, " saved ", Game.director.now.saved if Game.director.now else 0, " $", Game.s.money, " bracing ", h.bracing, " saves ", Game.s.saves)
 			"suit": h.change()
 			"key": Input.action_press(w[1]); await _wait(float(w[2]) if w.size() > 2 else .05); Input.action_release(w[1])
 			"hold": Input.action_press(w[1])
