@@ -120,7 +120,7 @@ func _main_street(m: Mesher, d: Mesher) -> void:
 					for i in 3: m.slab(g, Vector3(-w * (.46 - i * .13), h + i * .75, -.5), Vector3(w * (.46 - i * .13), h + (i + 1) * .75, .1), brick); d.slab(g, Vector3(-w * (.46 - i * .13) - .1, h + (i + 1) * .75 - .12, -.55), Vector3(w * (.46 - i * .13) + .1, h + (i + 1) * .75 + .06, .2), trim)
 				2: var o := PackedVector2Array([Vector2(-w * .49, 0), Vector2(w * .49, 0), Vector2(w * .49, .7)]); Signs._arc(o, 0, .7, w * .30, 1.7, 0, 180, 12); o.append(Vector2(-w * .49, .7)); m.plate(Signs.at(g, 0, h), o, -.45, .12, brick, trim, true); ar.sg.pic(ar.sg.far, own["icon"], Signs.at(g, 0, h + 1.15, .14), 1.5, "f0c060", "3a2218", .7)
 				3: m.gable(c + Vector3(0, h, 0), Vector3(w - .2, 3.0, 14.6), Mesher.col(["8f3b34", "4f6f7a", "5b5470"][k % 3]), brick, false)
-				4: d.slab(g, Vector3(-w * .5 + .1, h - .3, -.4), Vector3(w * .5 - .1, h + .35, .5), trim); ar.sg.plain("%d" % (1888 + k * 3), "rye", g * Vector3(0, h - .95, .06), 0.0 if s < 0 else 180.0, .62, "efe0c2", "3a2218", 0.0, .05, "", false)
+				4: d.slab(g, Vector3(-w * .5 + .1, h - .3, -.4), Vector3(w * .5 - .1, h + .35, .5), trim); d.slab(g, Vector3(-1.5, h + .3, -.35), Vector3(1.5, h + 1.35, .3), trim); d.slab(g, Vector3(-1.75, h + 1.35, -.45), Vector3(1.75, h + 1.55, .42), trim); ar.sg.centre(ar.sg.near, "%d" % (1888 + k * 3), "rye", Signs.at(g, 0, h + .84, .32), .66, Glyphs.Coat.new("8f3b34", "3a2218", .0))
 			x -= w
 		walls.append(last)
 		# lamp posts carry the banners
@@ -215,7 +215,7 @@ func _water_tower(m: Mesher) -> void:
 	for i in 4:
 		var yaw := i * 90.0 + 11.25; var bs := Basis(Vector3.UP, deg_to_rad(yaw))
 		_decal("res://assets/textures/raven_crest.png", c + Vector3(0, 27.2, 0) + bs * Vector3(0, 0, 7.75), yaw, Vector2(6.2, 6.2))
-		ar.sg.far.line("TAMARACK", "rye", Transform3D(bs, c + Vector3(0, 22.5, 0) + bs * Vector3(0, 0, 7.66)), 1.15, Glyphs.Coat.new("c8502f", "fff3dc", .04, "7a2f1a", "", .7), "wrap", 7.66)
+		ar.sg.far.line("TAMARACK", "rye", Transform3D(bs, c + Vector3(0, 22.35, 0) + bs * Vector3(0, 0, 7.66)), 1.5, Glyphs.Coat.new("c8502f", "fff3dc", .04, "7a2f1a", "", .7), "wrap", 7.66)
 
 
 func _cottage(m: Mesher, d: Mesher, p: Vector3, yaw: float, k: String, roof: String) -> void:

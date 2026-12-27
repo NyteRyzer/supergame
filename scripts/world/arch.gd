@@ -355,7 +355,7 @@ func midrise(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, fa
 			rooftop(m, d, p + Vector3(0, h, 0), w, dd, yaw)
 		5:      # printing works: saw-tooth roof and a chimney
 			nm = names.firm(); h = clampf(h, 15.0, 22.0)
-			m.box(p, Vector3(w, h, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 3.6, dd), c, 4, s, roof, false, lift)
+			m.box(p + Vector3(0, h - 3.6, 0), Vector3(w, 3.6, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 3.6, dd), c, 4, s, roof, true, lift)
 			for t in 3: m.gable(p + Vector3(0, h, -dd * .33 + t * dd * .33), Vector3(w, 3.4, dd * .33), col("8fa4ac"), c)
 			m.prism(p + Vector3(w * .38, h, -dd * .3), Mesher.ngon(8, 1.4), 15, col("a94f3e"), -1, 0, col(DARKC), .8); _wall_name(Signs.at(g, 0, h - 1.9, .02), w - 1.0, 3.0, nm)
 		6:      # stepped corner block with a billboard on the terrace
@@ -377,7 +377,7 @@ func midrise(m: Mesher, d: Mesher, p: Vector3, w: float, dd: float, h: float, fa
 			for i in 3: d.beam(g * Vector3((i - 1) * w * .3, h + .1, .1), g * Vector3((i - 1) * w * .3, h + .5, 1.6), .08, col(DARKC)); d.slab(g, Vector3((i - 1) * w * .3 - .3, h + .36, 1.5), Vector3((i - 1) * w * .3 + .3, h + .56, 1.9), col("ffe7a0", Mesher.GLOW))
 		10:     # a department store: glass corner, its name across the front
 			nm = names.firm(); h = clampf(h, 16.0, 26.0)
-			m.box(p, Vector3(w, h, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 4.4, dd), c, [4, 2, 0][rng.randi() % 3], s, roof, false, lift); m.box(p + Vector3(0, h, 0), Vector3(w + .8, .9, dd + .8), c.lightened(.16), -1, 0, roof)
+			m.box(p + Vector3(0, h - 4.4, 0), Vector3(w, 4.4, dd), c, -1, 0, roof, true); m.box(p, Vector3(w, h - 4.4, dd), c, [4, 2, 0][rng.randi() % 3], s, roof, true, lift); m.box(p + Vector3(0, h, 0), Vector3(w + .8, .9, dd + .8), c.lightened(.16), -1, 0, roof)
 			_wall_name(Signs.at(g, 0, h - 2.2, .02), w - 1.2, 3.4, nm); rooftop(m, d, p + Vector3(0, h + .9, 0), w, dd, yaw)
 			for i in 4: var x := lerpf(-w * .42, w * .42, i / 3.0); d.beam(g * Vector3(x, h + .6, .2), g * Vector3(x, h + 5.0, .9), .10, col("f7eeda")); d.plate(Signs.at(g, x + .75, h + 3.9, .8), Signs.shape("flag", 1.4, .8), .0, .03, col(["d9483b", "2f8f8a", "ffd35c", "3a5f9a"][i]), col(DARKC), true)
 	if shops: fronts(d, p, w, dd, 4.2, faces, true, [nm] if w > 13.0 else []); fr.yard(d, side(p, w, dd, "n" if "s" in faces else "s"), w)

@@ -4,6 +4,9 @@ A comic-book superhero life sim in Godot 4.7. You live in Metro City, you can fl
 still owe rent. Work at the Daily Star, go to college, or be a full-time hero paid per rescue.
 
 ![Flying over Metro City at dusk](docs/shots/flying.jpg)
+![Outside the Daily Star](docs/shots/street.jpg)
+![The same streets after dark](docs/shots/night.jpg)
+![Main Street, Tamarack](docs/shots/tamarack.jpg)
 ![Lifting a parked car outside the Daily Star](docs/shots/lifting.jpg)
 
 ## Play

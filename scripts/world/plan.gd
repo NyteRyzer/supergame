@@ -118,12 +118,12 @@ static func _raw(x: float, z: float) -> float:
 	var h := (_n1.get_noise_2d(x, z) * .5 + .5) * 150.0 + _n2.get_noise_2d(x, z) * 10.0
 	var rim := maxf(absf(z) - 900.0, 0.0) * .17 + maxf(-6000.0 - x, 0.0) * .34
 	h = maxf(h - 40.0, 0.0) + rim
-	var road := smoothstep(24.0, 190.0, absf(z - HIGHWAY_Z))
+	var road := smoothstep(34.0, 190.0, absf(z - HIGHWAY_Z))
 	if x < TOWN.x - 170.0: road = maxf(road, smoothstep(170.0, 260.0, TOWN.x - x))
 	var town := smoothstep(215.0, 440.0, Vector2(x - TOWN.x, (z - TOWN.z) * 1.05).length())
 	var city := smoothstep(-950.0, -1250.0, x)
 	h *= road * town * city
-	h += 1.2 * smoothstep(20.0, 60.0, absf(z - HIGHWAY_Z)) * city * (.5 + _n2.get_noise_2d(x * 2.0, z * 2.0)) * town
+	h += 1.2 * smoothstep(34.0, 64.0, absf(z - HIGHWAY_Z)) * city * (.5 + _n2.get_noise_2d(x * 2.0, z * 2.0)) * town
 	for q: Array in PADS:
 		h = lerpf(q[3], h, smoothstep(q[2], q[2] * 1.7 + q[3] * 1.8, Vector2(x - q[0], z - q[1]).length()))
 	# beaches where the peninsula meets the sea

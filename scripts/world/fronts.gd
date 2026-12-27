@@ -51,7 +51,7 @@ func _frame(d: Mesher, f: Transform3D, w: float, h: float, trim: Color, wall: Co
 	var y0 := h - .75; var y1 := y0 + _band(h)
 	for k: float in [-1.0, 1.0]:
 		var x := k * (w * .5 - .16); d.slab(f, Vector3(x - .16, 0, .0), Vector3(x + .16, y1, .22), trim); d.slab(f, Vector3(x - .2, 0, .0), Vector3(x + .2, .42, .27), trim.darkened(.18)); d.slab(f, Vector3(x - .2, y0 - .1, .0), Vector3(x + .2, y0 + .06, .28), trim.lightened(.1))
-	d.slab(f, Vector3(-w * .5, y0, .0), Vector3(w * .5, y1, .10), wall)
+	d.slab(f, Vector3(-w * .5 + .03, y0, .0), Vector3(w * .5 - .03, y1, .10), wall)
 	d.slab(f, Vector3(-w * .5, y1, .0), Vector3(w * .5, y1 + .12, .22), trim.darkened(.08)); d.slab(f, Vector3(-w * .5, y1 + .12, .0), Vector3(w * .5, y1 + .28, .40), trim)
 
 
@@ -91,8 +91,9 @@ func _blank(d: Mesher, f: Transform3D, w: float, h: float) -> void:
 
 
 ## The back of a building, where the bins live: stone base, service doors, barred windows, pipes and somebody's paint.
-func yard(d: Mesher, f: Transform3D, l: float) -> void:
-	if later(yard, [f, l]): return
+func yard(d: Mesher, f: Transform3D, l: float, wall := Color(0, 0, 0, 0)) -> void:
+	if later(yard, [f, l, wall]): return
+	if wall.a > 0.0: d.slab(f, Vector3(-l * .5, 1.1, .0), Vector3(l * .5, 4.4, .06), wall); f = Signs.at(f, 0, 0, .06)      # wall up the windows behind
 	var base := P(sg.choose("trim", TRIM)); d.slab(f, Vector3(-l * .5, 0, .0), Vector3(l * .5, 1.05, .14), base.darkened(.1)); d.slab(f, Vector3(-l * .5, 1.05, .0), Vector3(l * .5, 1.2, .20), base)
 	d.slab(f, Vector3(-l * .5, 4.3, .0), Vector3(l * .5, 4.6, .16), base); var n := maxi(int(l / 4.4), 2); var art := rng.randi() % n
 	for i in n:
@@ -120,7 +121,7 @@ func _shutter(d: Mesher, f: Transform3D, side: float, iw: float, y0: float, p: A
 func _window(d: Mesher, f: Transform3D, x0: float, x1: float, y0: float, kind: String, p: Array, s: Dictionary, trim: Color, main: bool) -> void:
 	var w := x1 - x0; var cx := (x0 + x1) * .5
 	if w < .8: return
-	var g := Signs.at(f, cx, 0); var fr := P(p[2]) if rng.randf() < .5 else trim; var sill: float = {"plate": .55, "grid": .75, "arch": .7, "bay": .6, "tall": .18, "round": .85, "stall": .9}[kind]; var y1 := y0 - .12; var z := .05
+	var g := Signs.at(f, cx, 0); var fr := P(p[2]) if rng.randf() < .5 else trim; var sill: float = {"plate": .55, "grid": .75, "arch": .7, "bay": .6, "tall": .18, "round": .85, "stall": .9}[kind]; var y1 := y0 - .12; var z := .08
 	var glass := Mesher.col(["9fdce6", "a8e0d8", "a6d4ea", "b8e4e0"][rng.randi() % 4], Mesher.SHOP); var x := w * .5
 	d.slab(g, Vector3(-x, 0, .0), Vector3(x, y0, .04), fr.darkened(.25))
 	# the panel under the glass
@@ -141,23 +142,23 @@ func _window(d: Mesher, f: Transform3D, x0: float, x1: float, y0: float, kind: S
 	elif kind == "arch":
 		var n := clampi(int(w / 1.9), 1, 4); var hw := w / n * .5 - .10; var r := minf(hw, .75)
 		for i in n:
-			var o := PackedVector2Array([Vector2(-hw, sill), Vector2(hw, sill)]); Signs._arc(o, 0, y1 - r, hw, r, 0, 180, 8); var c := Signs.at(g, -x + (i + .5) * w / n, 0); d.plate(c, o, .03, .06, glass, fr); d.edge(c, o, -.07, .10, .075, fr.lightened(.1)); d.slab(c, Vector3(-.025, sill, .06), Vector3(.025, y1 - .05, .09), fr)
+			var o := PackedVector2Array([Vector2(-hw, sill), Vector2(hw, sill)]); Signs._arc(o, 0, y1 - r, hw, r, 0, 180, 8); var c := Signs.at(g, -x + (i + .5) * w / n, 0); d.plate(c, o, .03, .08, glass, fr); d.edge(c, o, -.07, .10, .115, fr.lightened(.1)); d.slab(c, Vector3(-.025, sill, .08), Vector3(.025, y1 - .05, .115), fr)
 	elif kind == "round" and w < 9.0:
 		var n := clampi(int(w / 2.1), 1, 4); var r := minf(w / n * .5 - .12, (y1 - sill) * .5)
-		for i in n: var c := Signs.at(g, -x + (i + .5) * w / n, (sill + y1) * .5); var o := Signs.shape("disc", r * 2, r * 2); d.plate(c, o, .03, .06, glass, fr); d.edge(c, o, -.08, .13, .08, K(p[3]))
+		for i in n: var c := Signs.at(g, -x + (i + .5) * w / n, (sill + y1) * .5); var o := Signs.shape("disc", r * 2, r * 2); d.plate(c, o, .03, .08, glass, fr); d.edge(c, o, -.08, .13, .12, K(p[3]))
 	else:
 		d.slab(g, Vector3(-x + .08, sill, .03), Vector3(x - .08, y1, z), glass)
-		for k: float in [-1.0, 1.0]: d.slab(g, Vector3(k * (x - .05) - .05, sill, .03), Vector3(k * (x - .05) + .05, y1, .11), fr)
-		d.slab(g, Vector3(-x, y1 - .06, .03), Vector3(x, y1 + .04, .12), fr); var over := y1 - .62
+		for k: float in [-1.0, 1.0]: d.slab(g, Vector3(k * (x - .05) - .05, sill, .03), Vector3(k * (x - .05) + .05, y1, .14), fr)
+		d.slab(g, Vector3(-x, y1 - .06, .03), Vector3(x, y1 + .04, .15), fr); var over := y1 - .62
 		if kind == "grid":
 			var n := maxi(int(w / .85), 2)
-			for i in range(1, n): var a := -x + i * w / n; d.slab(g, Vector3(a - .025, sill, .05), Vector3(a + .025, y1, .09), fr)
-			for i in range(1, 4): var y := lerpf(sill, y1, i / 4.0); d.slab(g, Vector3(-x, y - .025, .05), Vector3(x, y + .025, .09), fr)
+			for i in range(1, n): var a := -x + i * w / n; d.slab(g, Vector3(a - .025, sill, .08), Vector3(a + .025, y1, .115), fr)
+			for i in range(1, 4): var y := lerpf(sill, y1, i / 4.0); d.slab(g, Vector3(-x, y - .025, .08), Vector3(x, y + .025, .115), fr)
 		else:
-			var n := maxi(int(w / 2.4), 1); d.slab(g, Vector3(-x, over - .035, .05), Vector3(x, over + .035, .10), fr)
-			for i in range(1, n): var a := -x + i * w / n; d.slab(g, Vector3(a - .03, sill, .05), Vector3(a + .03, y1, .10), fr)
+			var n := maxi(int(w / 2.4), 1); d.slab(g, Vector3(-x, over - .035, .08), Vector3(x, over + .035, .12), fr)
+			for i in range(1, n): var a := -x + i * w / n; d.slab(g, Vector3(a - .03, sill, .08), Vector3(a + .03, y1, .125), fr)
 			var m := n * 3
-			for i in range(1, m): var a := -x + i * w / m; d.slab(g, Vector3(a - .018, over, .05), Vector3(a + .018, y1, .08), fr)
+			for i in range(1, m): var a := -x + i * w / m; d.slab(g, Vector3(a - .018, over, .08), Vector3(a + .018, y1, .11), fr)
 	# what is in the window
 	var show: PackedStringArray = s["show"]; var n2 := clampi(int(w / 1.05), 1, 7); var size := minf(w / n2 * .86, .98); var tall := y1 - sill; var rows := 2 if tall > 2.3 and rng.randf() < .6 and kind != "round" else 1; var pale: Array = CASE; _rot += 1; var zz := z + .02
 	if kind == "stall": _stall(d, g, w, sill, s)
@@ -215,8 +216,20 @@ func _canvas(d: Mesher, f: Transform3D, w: float, y: float, kind: String, p: Arr
 		for i in n: d.slab(f, Vector3(-hw + (i + .5) * w / n - .16, y - .28, .6), Vector3(-hw + (i + .5) * w / n + .16, y - .25, .92), Mesher.col("ffe7a0", Mesher.GLOW))
 		return
 	if kind == "shingle":
-		for i in 4: var t := i / 4.0; d.slab(f, Vector3(-hw - .05, y - .62 + t * .56, 1.05 - t * .95), Vector3(hw + .05, y - .56 + t * .56, 1.40 - t * .95), P("7a4a2c") if i % 2 == 0 else P("8f5a34"))
-		for k: float in [-.92, .92]: d.beam(f * Vector3(k * hw, y - 1.2, .1), f * Vector3(k * hw, y - .56, 1.1), .09, P("5a3420"))
+		var m := maxi(int(w / .62), 6); var tone := Color(["8f5a34", "a56a3e", "5f7a5a", "8a4a3c", "5b6f8a"][rng.randi() % 5]); var W := hw + .08; var up := f.basis * Vector3(0, .87, .5)
+		for i in 3:      # courses of shingles, each lapping the one below
+			var y0 := y - .72 + i * .23; var y1 := y0 + .26; var z0 := 1.46 - i * .42; var z1 := z0 - .48
+			for t in m:
+				var x0 := -W + (t + (.5 if i == 1 else .0)) * W * 2 / m; var x1 := minf(x0 + W * 2 / m, W); var k := P(tone.lightened(rng.randf_range(.0, .16)).to_html(false)); var low := rng.randf_range(.0, .05)
+				if i == 1 and t == 0: d.quad(f * Vector3(-W, y0, z0), f * Vector3(x0, y0, z0), f * Vector3(x0, y1, z1), f * Vector3(-W, y1, z1), up, k)
+				d.quad(f * Vector3(x0, y0 - low, z0 + low), f * Vector3(x1, y0 - low, z0 + low), f * Vector3(x1, y1, z1), f * Vector3(x0, y1, z1), up, k)
+			d.quad(f * Vector3(-W, y0 - .09, z0), f * Vector3(W, y0 - .09, z0), f * Vector3(W, y0, z0), f * Vector3(-W, y0, z0), f.basis.z, P(tone.darkened(.45).to_html(false)))
+		d.slab(f, Vector3(-W, y - .82, .0), Vector3(W, y - .74, 1.44), P(tone.darkened(.35).to_html(false)))
+		for k: float in [-1.0, 1.0]:
+			var v := [f * Vector3(k * W, y - .74, .0), f * Vector3(k * W, y - .74, 1.46), f * Vector3(k * W, y, .14), f * Vector3(k * W, y, .0)]; var side := P(tone.darkened(.2).to_html(false))
+			if k > 0: d.quad(v[1], v[0], v[3], v[2], f.basis.x, side)
+			else: d.quad(v[0], v[1], v[2], v[3], -f.basis.x, side)
+		for k: float in [-.92, .92]: d.beam(f * Vector3(k * hw, y - 1.35, .08), f * Vector3(k * hw, y - .80, 1.0), .09, P("5a3420"))
 		return
 	# the canvas, from the wall outward
 	var prof: Array = [[y, .10], [y - .78, 1.45]]
@@ -293,7 +306,7 @@ func _lobby(d: Mesher, f: Transform3D, w: float, h: float, nm: String) -> void:
 			_: d.slab(f, Vector3(k * (hw - .5) - .26, 1.7, .3), Vector3(k * (hw - .5) + .26, 2.9, .58), Mesher.col("ffe7a0", Mesher.GLOW)); d.put("bush", f * Vector3(k * (hw - .5), .5, .8), 0, .6); d.slab(f, Vector3(k * (hw - .5) - .4, 0, .4), Vector3(k * (hw - .5) + .4, .6, 1.2), stone.darkened(.2))
 	d.slab(f, Vector3(-hw + .6, y0 - .55, .3), Vector3(hw - .6, y0 - .22, 2.2), P("3a3448")); d.slab(f, Vector3(-hw + .58, y0 - .46, 2.18), Vector3(hw - .58, y0 - .32, 2.24), P(au)); d.slab(f, Vector3(-hw + 1.4, y0 - .57, .8), Vector3(hw - 1.4, y0 - .54, 1.8), Mesher.col("ffe7a0", Mesher.GLOW))
 	d.slab(f, Vector3(-hw + 1.2, .02, .4), Vector3(hw - 1.2, .05, 3.0), P(["8f2f3f", "2f5f5a", "26304f", "6a4fa0"][rng.randi() % 4]))
-	var font: String = sg.choose("lobbyfont", ["limelight", "abril-fatface", "righteous", "alfa-slab-one", "audiowide", "staatliches", "fascinate", "oleo-script", "monoton", "ultra", "bungee-inline", "vast-shadow", "rye", "stardos-stencil"]); var dark := stone.get_luminance() < .3; var s := {"name": nm, "lead": "", "main": nm}
+	var font: String = sg.choose("lobbyfont", ["limelight", "abril-fatface", "righteous", "alfa-slab-one", "audiowide", "staatliches", "fascinate", "oleo-script", "monoton", "ultra", "bungee-inline", "vast-shadow", "rye", "stardos-stencil"]); var dark := stone.get_luminance() < .5; var s := {"name": nm, "lead": "", "main": nm}
 	sg.title(sg.near, s, font, Signs.at(f, 0, (y0 - .1 + y1 + .5) * .5, .33), w - .7, y1 + .5 - y0 - .1, Glyphs.Coat.new("f0c060" if dark else ["7a2f2a", "26304f", "2f4f3a", "4a2a5a"][rng.randi() % 4], "26202f", .0, "7a4a1f" if dark else "26202f", "", .95, .08)); sg.log.append([nm, "lobby %d" % kind, font, stone.to_html(false), ""])
 
 

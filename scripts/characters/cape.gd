@@ -60,13 +60,16 @@ func step(dt: float, vel: Vector3) -> void:
 	var t := Time.get_ticks_msec() * .001
 	var air := -vel * 2.6
 	if air.length() > 34.0: air = air.normalized() * 34.0
+	if air.y > 0.0: air = Vector3(air.x, minf(air.y * .55, 13.5), air.z) + rig.global_transform.basis.z * air.y * .28      # a fall lifts it up and out, never straight up
 	air += wind + rig.global_transform.basis.z * (1.4 + sin(t * 1.7) * .8)
-	var g := Vector3(0, -9.8, 0)
+	var g := Vector3(0, -9.8, 0); var wave: Array[Vector3] = []; var gale := clampf(air.length() / 30.0, 0.0, 1.0)      # ripples running down to the hem
+	for y in H: wave.append(rig.global_transform.basis.z * sin(t * 11.0 - y * 1.05) * gale * 15.0 * y / H)
+	var sink := Vector3(0, minf(vel.y, 0.0) * dt, 0)      # damping is felt against the falling body, or it would act as a gale from below
 	for y in range(1, H):
 		for x in W:
 			var i := y * W + x
-			var flut := Vector3(sin(t * 9.0 + x * 1.3 + y * .9), cos(t * 7.0 + x + y * 1.1) * .5, sin(t * 8.0 - x)) * (0.6 + air.length() * .16)
-			var np := p[i] + (p[i] - o[i]) * .955 + (g + air + flut) * dt * dt
+			var flut := Vector3(sin(t * 9.0 + x * 1.3 + y * .9), cos(t * 7.0 + x + y * 1.1) * .5, sin(t * 8.0 - x)) * (0.6 + air.length() * .16) + wave[y]
+			var np := p[i] + sink + (p[i] - o[i] - sink) * .955 + (g + air + flut) * dt * dt
 			o[i] = p[i]
 			p[i] = np
 	for x in W:
@@ -82,7 +85,7 @@ func step(dt: float, vel: Vector3) -> void:
 			for x in W:
 				var i := y * W + x
 				_link(i, i - W, seg, y - 1 == 0)
-				if x > 0: _link(i, i - 1, width * (1.0 + y * .085) / (W - 1), false)
+				if x > 0: _link(i, i - 1, width * (1.0 + y * .115) / (W - 1), false)
 		for y in range(1, H):
 			for x in W:
 				var i := y * W + x
@@ -114,26 +117,26 @@ func _push(q: Vector3, a: Vector3, b: Vector3, r: float, back: Vector3) -> Vecto
 	return q
 
 
+## Every strip has corners of its own, bent forward and back in turn, so the cloth hangs in pleats with crisp shading.
 func _draw_cloth() -> void:
-	var v := PackedVector3Array(); var nr := PackedVector3Array(); var uv := PackedVector2Array(); var ix := PackedInt32Array()
-	v.resize(W * H); nr.resize(W * H); uv.resize(W * H)
+	var n := (W - 1) * 2 * H; var v := PackedVector3Array(); var nr := PackedVector3Array(); var uv := PackedVector2Array(); var ix := PackedInt32Array()
+	v.resize(n); nr.resize(n); uv.resize(n)
 	global_transform = Transform3D(Basis(), p[W / 2])
-	var base := p[W / 2]
+	var base := p[W / 2]; var q := PackedVector3Array(); q.resize(W * H)
 	for y in H:
+		var deep := .008 + .036 * y / (H - 1)
 		for x in W:
 			var i := y * W + x
-			v[i] = p[i] - base
-			var dx := p[y * W + mini(x + 1, W - 1)] - p[y * W + maxi(x - 1, 0)]
-			var dy := p[mini(y + 1, H - 1) * W + x] - p[maxi(y - 1, 0) * W + x]
-			nr[i] = dx.cross(dy).normalized() * -1.0
-			uv[i] = Vector2(float(x) / (W - 1), 0)
+			var out := (p[y * W + mini(x + 1, W - 1)] - p[y * W + maxi(x - 1, 0)]).cross(p[mini(y + 1, H - 1) * W + x] - p[maxi(y - 1, 0) * W + x]).normalized() * -1.0
+			q[i] = p[i] - base + out * (deep if x % 2 == 0 else -deep * .4)
 	for x in W - 1:
-		for y in mini(_len[x], H - 1):
-			var i := y * W + x
-			# facing outward, away from the back
-			ix.append_array([i, i + W, i + 1, i + 1, i + W, i + W + 1])
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nr; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_INDEX] = ix
+		for y in H:
+			var i := (x * H + y) * 2; var a := q[y * W + x]; var b := q[y * W + x + 1]; var dn := q[mini(y + 1, H - 1) * W + x] - q[maxi(y - 1, 0) * W + x]
+			v[i] = a; v[i + 1] = b; var nn := (b - a).cross(dn).normalized() * -1.0; nr[i] = nn; nr[i + 1] = nn
+			uv[i] = Vector2(float(x) / (W - 1), 0); uv[i + 1] = Vector2(float(x + 1) / (W - 1), 0)
+			if y < mini(_len[x], H - 1): ix.append_array([i, i + 2, i + 1, i + 1, i + 2, i + 3])      # facing outward, away from the back
+	var m := []
+	m.resize(Mesh.ARRAY_MAX)
+	m[Mesh.ARRAY_VERTEX] = v; m[Mesh.ARRAY_NORMAL] = nr; m[Mesh.ARRAY_TEX_UV] = uv; m[Mesh.ARRAY_INDEX] = ix
 	_am.clear_surfaces()
-	_am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m)

@@ -43,6 +43,7 @@ const PAINT := [
 	["ffd0c0", "2f5f5a", "26303f", "e0574a"], ["3f7f5f", "ffd0e0", "14291f", "fff3dc"], ["ffe07a", "2a3f7a", "1a2040", "e0452f"], ["8a2f5f", "ffe07a", "2f0f24", "9af0e0"],
 ]
 const TUBES := ["ff4f86", "4ff0e0", "ffe04f", "ff8a3f", "b088ff", "72ff86", "ff5a4a", "5ac4ff"]
+const PINES := ["dba869", "e3bb84", "cf9b5e", "e6c48f"]
 const WOODS := ["8f5a34", "a56a3e", "7a4a2c", "b07a4a", "6f4a34"]
 const FXS := ["drop", "block", "inline", "split", "fade", "dots", "bars", "shine", "", "drop", "block"]
 const BOARDS := ["disc", "round", "shield", "oval", "burst", "diamond", "cut", "arch", "hex", "lantern", "scoop", "drop"]
@@ -231,7 +232,7 @@ func _lightbox(f: Transform3D, w: float, h: float, s: Dictionary, p: Array, font
 	d.plate(f, e, .0, .30, G(paper), P(p[2])); d.edge(f, e, .03, .10, .315, K(ink)); d.edge(f, e, .17, .03, .315, K(p[3] if light(p[3]) < .7 else ink))
 	var i := H * .60; pic(near, s["icon"], at(f, -W * .5 + .42 + i * .5, 0, .32), i, p[3] if light(p[3]) < .8 else p[0], ink, .95)
 	var k := inkfor(font, ink, ink, p[3], fx if fx in ["inline", "bars"] else "", .9); k.w = 0.0
-	title(near, s, font, at(f, i * .5 + .1, 0, .32), W - 1.2 - i, H * .68, k, b[0], b[1])
+	title(near, s, font, at(f, i * .5 + H * .11, 0, .32), W - 1.0 - i - H * .22, H * .68, k, b[0], b[1])
 
 
 ## The letters of a name as separate pieces, each on its own backing.
@@ -282,8 +283,8 @@ func _crest(f: Transform3D, w: float, h: float, s: Dictionary, p: Array, font: S
 		for i in range(1, words.size()):
 			var q := maxf(Glyphs.width(" ".join(words.slice(0, i)), font), Glyphs.width(" ".join(words.slice(i)), font))
 			if q < low: low = q; cut = i
-		var a := " ".join(words.slice(0, cut)); var b := " ".join(words.slice(cut)); var room := w * .5 - r - .42; var q := minf(Glyphs.fit(a, font, room, H * .66), Glyphs.fit(b, font, room, H * .66)) ; var mid := r + .14 + room * .5
-		centre(near, a, font, at(f, -mid, 0, .12), q, ink); centre(near, b, font, at(f, mid, 0, .12), q, ink); near.lines.append([s["name"], font])
+		var a := " ".join(words.slice(0, cut)); var b := " ".join(words.slice(cut)); var room := w * .5 - r - .30 - w * .035; var q := minf(Glyphs.fit(a, font, room, H * .66), Glyphs.fit(b, font, room, H * .66)) ; var wa := Glyphs.width(a, font) * q; var wb := Glyphs.width(b, font) * q; var gap := r + .18 + w * .008 + (room - maxf(wa, wb)) * .4
+		centre(near, a, font, at(f, -gap - wa * .5, 0, .12), q, ink); centre(near, b, font, at(f, gap + wb * .5, 0, .12), q, ink); near.lines.append([s["name"], font])
 	else: x = -w * .5 + r + .15; title(near, s, font, at(f, r + .1, 0, .12), w - r * 2 - .7, H * .7, ink)
 	d.plate(at(f, x, 0), shape(kind, r * 2 + .16, r * 2 + .16), .0, .17, K(p[3]), K(p[2])); d.plate(at(f, x, 0), shape(kind, r * 2 - .08, r * 2 - .08), .15, .22, K(p[2]), K(p[2])); pic(near, s["icon"], at(f, x, 0, .24), r * (1.25 if kind != "burst" else 1.0), p[1], p[2])
 
@@ -349,12 +350,12 @@ func _channel(f: Transform3D, w: float, h: float, s: Dictionary, p: Array, font:
 
 
 func _wood(f: Transform3D, w: float, h: float, s: Dictionary, p: Array, font: String, fx: String, b: Array) -> void:
-	var n := 3; var ph := h * .94 / n; var k: String = choose("wood", WOODS)
+	var n := 3; var ph := h * .94 / n; var burn := rng.randf() < .35; var k: String = choose("pine", PINES) if burn else choose("wood", WOODS)      # burnt letters want pale boards
 	for i in n:
 		var y := -h * .47 + i * ph; var x0 := -w * .5 + rng.randf_range(.08, .5); var x1 := w * .5 - rng.randf_range(.08, .5); var e := PackedVector2Array([Vector2(x0, y + .02), Vector2(x1 + rng.randf_range(-.1, .1), y + .02), Vector2(x1, y + ph - .02), Vector2(x0 + rng.randf_range(-.1, .1), y + ph - .02)])
 		d.plate(f, e, .0, .13 + .02 * (i % 2), K(Color(k).lightened(rng.randf_range(-.0, .16)).to_html(false)), K("3a2218"))
 		for x: float in [x0 + .3, x1 - .3]: near.icon("disc", at(f, x, y + ph * .5, .165), .10, Glyphs.Coat.new("3a2218", "26202f", .0))
-	var burn := Color(k).get_luminance() > .42 and rng.randf() < .4; var ink := Glyphs.Coat.new("3a1c14", "3a1c14", .0, "26202f", "", .5) if burn else inkfor(font, "ffe7b0" if rng.randf() < .6 else p[1] if light(p[1]) > .5 else "fff3dc", "2a1610", p[3], fx, .7)
+	var ink := Glyphs.Coat.new("3a1c14", "3a1c14", .0, "26202f", "", .5) if burn else inkfor(font, "ffe7b0" if rng.randf() < .6 else p[1] if light(p[1]) > .5 else "fff3dc", "2a1610", p[3], fx, .7)
 	var i2 := h * .58; pic(near, s["icon"], at(f, -w * .5 + .75 + i2 * .5, 0, .17), i2, "3a1c14" if burn else p[3] if light(p[3]) > .35 else "ffd35c", "2a1610")
 	title(near, s, font, at(f, i2 * .5 + .2, 0, .17), w - 2.0 - i2, h * .72, ink, b[0], b[1])
 
@@ -582,7 +583,7 @@ func billboard(a: Array, p: Vector3, yaw: float, w := 9.0, legs := 2.2) -> void:
 			is_ = h * .62
 		"dots":
 			for i in 14:
-				for j in 3: far.icon("disc", at(g, side * (w * .5 - .2 - i * w * .035), -h * .42 + j * h * .42, .055), h * maxf(.30 - i * .021, .04), Glyphs.Coat.new(pale, pale, .0))
+				for j in 3: far.icon("disc", at(g, side * (w * .5 - .2 - i * w * .035), -h * .42 + j * h * .42, .09), h * maxf(.30 - i * .021, .04), Glyphs.Coat.new(pale, pale, .0))
 		"band": m.slab(g, Vector3(-w * .5, -h * .5, .05), Vector3(w * .5, -h * .16, .07), K(ac)); is_ = h * .74
 		"giant": is_ = h * 1.16; ix = side * w * .32; iy = -h * .02
 	var far_ink := K(bg); var over: String = ink; var pc: String = ink
@@ -603,22 +604,22 @@ func mural(f: Transform3D, w: float, h: float, words: PackedStringArray, pics: A
 		"rays":
 			for i in 12:
 				var a0 := i * PI / 12.0; var a1 := a0 + PI / 24.0; var R := minf(w * .5, h * .62)
-				m.tri(g * Vector3(0, -h * .5, .07), g * Vector3(cos(a0) * R, -h * .5 + sin(a0) * h * .98, .07), g * Vector3(cos(a1) * R, -h * .5 + sin(a1) * h * .98, .07), g.basis.z, K(Color(set[0]).lerp(Color(set[1]), .4).to_html(false)))
+				m.tri(g * Vector3(0, -h * .5, .10), g * Vector3(cos(a0) * R, -h * .5 + sin(a0) * h * .98, .10), g * Vector3(cos(a1) * R, -h * .5 + sin(a1) * h * .98, .10), g.basis.z, K(Color(set[0]).lerp(Color(set[1]), .4).to_html(false)))
 		"waves":
 			for j in 4:
 				var e := PackedVector2Array([Vector2(-w * .5, -h * .5)]); e.append(Vector2(w * .5, -h * .5))
 				for i in 17: var x := w * .5 - i * w / 16.0; e.append(Vector2(x, -h * .02 - j * h * .11 + sin(x * .55 + j * 1.7) * h * .035))
-				m.plate(g, e, .055, .065 + j * .012, K([set[1], set[2], Color(set[0]).lightened(.2).to_html(false), set[3]][j]), K(set[0]))
+				m.plate(g, e, .055, .09 + j * .035, K([set[1], set[2], Color(set[0]).lightened(.2).to_html(false), set[3]][j]), K(set[0]))
 		"city":
-			for i in 9: var x := -w * .5 + (i + .5) * w / 9.0; var t: float = h * float([.22, .36, .28, .5, .33, .44, .26, .38, .2][i]); m.slab(g, Vector3(x - w / 18.0, -h * .5, .055), Vector3(x + w / 18.0, -h * .5 + t, .075), K(Color(set[0]).lerp(Color(set[1] if i % 2 == 0 else set[2]), .45).to_html(false)))
+			for i in 9: var x := -w * .5 + (i + .5) * w / 9.0; var t: float = h * float([.22, .36, .28, .5, .33, .44, .26, .38, .2][i]); m.slab(g, Vector3(x - w / 18.0, -h * .5, .055), Vector3(x + w / 18.0, -h * .5 + t, .10), K(Color(set[0]).lerp(Color(set[1] if i % 2 == 0 else set[2]), .45).to_html(false)))
 		"circles":
-			for i in 5: m.plate(at(g, 0, -h * .5), _half(minf(w * .5, h * .9) * (1.0 - i * .17)), .055 + i * .012, .065 + i * .012, K([set[1], set[0], set[2], set[0], set[3]][i]), K(set[0]))
+			for i in 5: m.plate(at(g, 0, -h * .5), _half(minf(w * .5, h * .9) * (1.0 - i * .17)), .055 + i * .035, .09 + i * .035, K([set[1], set[0], set[2], set[0], set[3]][i]), K(set[0]))
 		"bolts":
-			for i in 3: far.icon("bolt", at(g, (i - 1) * w * .32, -h * .1, .07, -.15), h * .8, Glyphs.Coat.new(Color(set[0]).lerp(Color(set[1]), .35).to_html(false), DARK, .0, DARK, "", .5))
+			for i in 3: far.icon("bolt", at(g, (i - 1) * w * .32, -h * .1, .10, -.15), h * .8, Glyphs.Coat.new(Color(set[0]).lerp(Color(set[1]), .35).to_html(false), DARK, .0, DARK, "", .5))
 	var font: String = choose("adfont", ["lobster", "bangers", "chango", "shrikhand", "pacifico", "rammetto-one", "knewave", "slackey", "luckiest-guy", "kaushan-script", "modak", "monoton"]); var s := {"name": words[0], "lead": "", "main": words[0]}
-	title(far, s, font, at(g, 0, h * .27, .15), w * .86, h * .30, Glyphs.Coat.new(set[3], DARK, .0 if font in FINE else .06, set[2], "" if font in FINE else ["block", "dots", "shine"][rng.randi() % 3], .55)); centre(far, words[1], "staatliches", at(g, 0, h * .055, .15), Glyphs.fit(words[1], "staatliches", w * .74, h * .075), Glyphs.Coat.new(set[3], DARK, .07, DARK, "", .55))
+	title(far, s, font, at(g, 0, h * .27, .29), w * .86, h * .30, Glyphs.Coat.new(set[3], DARK, .0 if font in FINE else .06, set[2], "" if font in FINE else ["block", "dots", "shine"][rng.randi() % 3], .55)); centre(far, words[1], "staatliches", at(g, 0, h * .055, .29), Glyphs.fit(words[1], "staatliches", w * .74, h * .075), Glyphs.Coat.new(set[3], DARK, .07, DARK, "", .55))
 	var n := pics.size()
-	for i in n: far.icon(pics[i], at(g, (i - (n - 1) * .5) * w * .8 / n, cy - h * .17, .15, rng.randf_range(-.14, .14)), minf(w * .74 / n, h * .40), Glyphs.Coat.new([set[3], set[1], set[2]][i % 3], DARK, .05, DARK, "", .55))
+	for i in n: far.icon(pics[i], at(g, (i - (n - 1) * .5) * w * .8 / n, cy - h * .17, .29, rng.randf_range(-.14, .14)), minf(w * .74 / n, h * .40), Glyphs.Coat.new([set[3], set[1], set[2]][i % 3], DARK, .05, DARK, "", .55))
 	log.append([words[0], "mural " + kind, font, set[0], ""])
 
 
