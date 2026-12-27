@@ -11,6 +11,7 @@ uniform float speed : hint_range(0.0, 1.0) = 0.0;    // radial speed lines
 uniform vec3 speed_tint : source_color = vec3(1.0);
 uniform vec2 focus = vec2(0.5);
 uniform float misprint = 0.0;
+uniform float blue : hint_range(0.0, 1.0) = 0.0;     // Blueprint sight: the city as a technical drawing
 
 void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
 
@@ -49,6 +50,13 @@ void fragment() {
 		float lum = dot(col, vec3(0.35, 0.5, 0.15));
 		vec3 two = mix(vec3(1.0, 0.97, 0.88), vec3(0.06, 0.03, 0.10), step(0.30, lum) * (1.0 - edge));
 		col = mix(col, two, impact);
+	}
+	if (blue > 0.01) {
+		vec2 cell = abs(fract(FRAGCOORD.xy / 48.0) - 0.5);
+		float grid = step(0.485, max(cell.x, cell.y)) * 0.10;
+		float fine = smoothstep(0.004, 0.020, k);
+		vec3 bp = mix(vec3(0.07, 0.24, 0.46) + dot(col, vec3(0.3)) * vec3(0.05, 0.14, 0.18), vec3(0.88, 0.97, 1.0), clamp(fine * 0.95 + grid, 0.0, 1.0));
+		col = mix(col, bp, blue);
 	}
 	ALBEDO = col;
 }

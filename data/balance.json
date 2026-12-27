@@ -1,37 +1,292 @@
 {
-  "start_money": 220,
-  "clock": {"seconds_per_hour": 48.0, "start_hour": 8.0},
-  "fine": {"amount": 20, "grace": 5.0, "recheck": 9.0, "see_range": 42.0, "see_angle": 75.0, "hear_range": 7.0},
-  "homes": {
-    "farmhouse": {"name": "Ma and Pa's place", "rent": 0, "where": "Tamarack, 3 km out", "perk": "Free. Home cooking heals you fully and patches the suit a little.", "patch": 0.35, "place": "farmhouse"},
-    "studio": {"name": "Studio at Fulton Arms", "rent": 45, "where": "South side", "perk": "Small, but ten minutes from everything.", "patch": 0.15, "place": "studio"},
-    "loft": {"name": "Cannery Loft", "rent": 120, "where": "Downtown", "perk": "Sewing corner: suit repairs cost a third less.", "patch": 0.25, "repair_off": 0.34, "place": "loft"},
-    "penthouse": {"name": "Penthouse at The Larkspur", "rent": 350, "where": "Downtown, 47th floor", "perk": "Roof access. Repairs at half price, and you start each day with full Load.", "patch": 0.5, "repair_off": 0.5, "place": "penthouse"}
+ "start_money": 220,
+ "clock": {
+  "seconds_per_hour": 50.0,
+  "start_hour": 8.0
+ },
+ "fine": {
+  "amount": 20,
+  "grace": 5.0,
+  "recheck": 9.0,
+  "see_range": 42.0,
+  "see_angle": 75.0,
+  "hear_range": 7.0
+ },
+ "homes": {
+  "farmhouse": {
+   "name": "Ma and Pa's place",
+   "rent": 0,
+   "where": "Tamarack, 3 km out",
+   "perk": "Free. Home cooking heals you fully and patches the suit a little.",
+   "patch": 0.35,
+   "place": "farmhouse"
   },
-  "bus": {"fare": 8, "minutes": 40},
-  "paths": {
-    "star": {"name": "Daily Star", "line": "Report the news by day. Make it by night.", "bounty": 0.3},
-    "college": {"name": "Metro University", "line": "Classes, exams and a cape in the laundry.", "bounty": 0.3},
-    "hero": {"name": "Full-time hero", "line": "Paid per rescue by the city's emergency fund.", "bounty": 1.0}
+  "studio": {
+   "name": "Studio at Fulton Arms",
+   "rent": 45,
+   "where": "South side",
+   "perk": "Small, but ten minutes from everything.",
+   "patch": 0.15,
+   "place": "studio"
   },
-  "star": {"open": 8.0, "deadline": 17.0, "photo": 70, "headline": 60, "bonus_front_page": 60, "trust_start": 60},
-  "college": {"open": 8.0, "close": 18.0, "stipend": 90, "quiz_len": 4, "exam_every": 5},
-  "incidents": {
-    "mugging": {"name": "Mugging", "bounty": 90, "xp": 60, "time": 110, "weight": 3},
-    "robbery": {"name": "Bank robbery", "bounty": 220, "xp": 140, "time": 170, "weight": 2},
-    "getaway": {"name": "Getaway car", "bounty": 180, "xp": 120, "time": 100, "weight": 2},
-    "fire": {"name": "Tower fire", "bounty": 240, "xp": 150, "time": 170, "weight": 2},
-    "bus": {"name": "Runaway bus", "bounty": 200, "xp": 130, "time": 75, "weight": 2},
-    "scaffold": {"name": "Falling scaffold", "bounty": 170, "xp": 120, "time": 80, "weight": 2},
-    "machine": {"name": "Rogue machine", "bounty": 420, "xp": 260, "time": 240, "weight": 1}
+  "loft": {
+   "name": "Cannery Loft",
+   "rent": 120,
+   "where": "Downtown",
+   "perk": "Sewing corner: suit repairs cost a third less.",
+   "patch": 0.25,
+   "repair_off": 0.34,
+   "place": "loft"
+  },
+  "penthouse": {
+   "name": "Penthouse at The Larkspur",
+   "rent": 350,
+   "where": "Downtown, 47th floor",
+   "perk": "Roof access. Repairs at half price, and you start each day with full Load.",
+   "patch": 0.5,
+   "repair_off": 0.5,
+   "place": "penthouse"
+  }
+ },
+ "bus": {
+  "fare": 8,
+  "minutes": 40
+ },
+ "paths": {
+  "star": {
+   "name": "Daily Star",
+   "line": "Report the news by day. Make it by night.",
+   "bounty": 0.5
+  },
+  "college": {
+   "name": "Metro University",
+   "line": "Classes, exams and a cape in the laundry. Lab access takes a fifth off upgrades.",
+   "bounty": 0.5,
+   "upgrade_off": 0.2
   },
   "hero": {
-    "hp": 100, "regen": 7.0, "regen_delay": 4.0, "load_max": 100,
-    "walk": 3.4, "run": 8.0, "superspeed": 34.0, "jump": 11.0,
-    "fly": 24.0, "fly_fast": 72.0, "boost": 175.0,
-    "light": 14, "heavy": 34, "slam": 45, "wave": 30, "wave_cost": 25, "slam_cost": 20, "boost_cost": 12
+   "name": "Full-time hero",
+   "line": "Paid per rescue by the city's emergency fund.",
+   "bounty": 1.0
+  }
+ },
+ "star": {
+  "open": 8.0,
+  "deadline": 17.0,
+  "photo": 100,
+  "headline": 80,
+  "bonus_front_page": 70,
+  "trust_start": 60
+ },
+ "college": {
+  "open": 8.0,
+  "close": 18.0,
+  "stipend": 170,
+  "quiz_len": 4,
+  "exam_every": 5
+ },
+ "incidents": {
+  "mugging": {
+   "name": "Mugging",
+   "bounty": 90,
+   "xp": 60,
+   "time": 110,
+   "weight": 3
   },
-  "levels": {"base": 120, "growth": 1.32, "max": 20, "hp": 8, "damage": 0.06, "speed": 0.02},
-  "suit": {"wear_per_damage": 0.0042, "repair_base": 40, "repair_rate": 0.22},
-  "knockout_bill": 35
+  "robbery": {
+   "name": "Bank robbery",
+   "bounty": 220,
+   "xp": 140,
+   "time": 170,
+   "weight": 2
+  },
+  "getaway": {
+   "name": "Getaway car",
+   "bounty": 180,
+   "xp": 120,
+   "time": 100,
+   "weight": 2
+  },
+  "fire": {
+   "name": "Tower fire",
+   "bounty": 240,
+   "xp": 150,
+   "time": 170,
+   "weight": 2
+  },
+  "bus": {
+   "name": "Runaway bus",
+   "bounty": 200,
+   "xp": 130,
+   "time": 75,
+   "weight": 2
+  },
+  "scaffold": {
+   "name": "Falling scaffold",
+   "bounty": 170,
+   "xp": 120,
+   "time": 80,
+   "weight": 2
+  },
+  "machine": {
+   "name": "Rogue machine",
+   "bounty": 420,
+   "xp": 260,
+   "time": 240,
+   "weight": 1
+  }
+ },
+ "hero": {
+  "hp": 100,
+  "regen": 7.0,
+  "regen_delay": 4.0,
+  "load_max": 100,
+  "walk": 3.4,
+  "run": 8.0,
+  "superspeed": 34.0,
+  "jump": 11.0,
+  "fly": 24.0,
+  "fly_fast": 72.0,
+  "boost": 175.0,
+  "light": 14,
+  "heavy": 34,
+  "slam": 45,
+  "wave": 30,
+  "wave_cost": 25,
+  "slam_cost": 20,
+  "boost_cost": 12
+ },
+ "levels": {
+  "base": 120,
+  "growth": 1.32,
+  "max": 20,
+  "hp": 8,
+  "damage": 0.06,
+  "speed": 0.02
+ },
+ "suit": {
+  "wear_per_damage": 0.0042,
+  "repair_base": 20,
+  "repair_rate": 0.08
+ },
+ "knockout_bill": 35,
+ "postcard": {
+  "cash": 60,
+  "xp": 40
+ },
+ "weights": {
+  "lamp": 1,
+  "signal": 1,
+  "hydrant": 1,
+  "bench": 1,
+  "mailbox": 1,
+  "trash": 1,
+  "newsbox": 1,
+  "barrel": 1,
+  "crate": 1,
+  "planter": 1,
+  "tree_a": 1,
+  "tree_b": 1,
+  "maple_a": 1,
+  "maple_b": 1,
+  "maple_c": 1,
+  "pine_a": 2,
+  "pine_b": 1,
+  "coupe": 1,
+  "sedan": 1,
+  "taxi": 1,
+  "police": 1,
+  "van": 2,
+  "ambulance": 2,
+  "bus": 3
+ },
+ "powers": {
+  "flight": {
+   "name": "Flight",
+   "start": 1,
+   "key": "",
+   "blurb": "How fast you cross the city.",
+   "cost": [0, 120, 220, 380, 600, 900],
+   "speed": [0, 1, 1.18, 1.38, 1.6, 1.85, 2.2],
+   "notes": ["", "Off the ground. Cruise, sprint and boost.", "18% faster.", "38% faster, and boosts cost less Load.", "60% faster.", "85% faster.", "More than twice as fast as day one."]
+  },
+  "strength": {
+   "name": "Strength",
+   "start": 1,
+   "key": "",
+   "blurb": "Hit harder, lift heavier, throw farther.",
+   "cost": [0, 120, 220, 380, 600, 900],
+   "damage": [0, 1, 1.15, 1.3, 1.5, 1.75, 2.05],
+   "notes": ["", "Cars, street lights, benches, trees.", "Vans and ambulances. Hits land 15% harder.", "City buses. Hits land 30% harder.", "Hits land 50% harder.", "Hits land 75% harder.", "Hits land twice as hard."]
+  },
+  "tough": {
+   "name": "Toughness",
+   "start": 1,
+   "key": "",
+   "blurb": "Take less, tear less.",
+   "cost": [0, 120, 220, 380, 600, 900],
+   "hp": [0, 1, 1.2, 1.4, 1.65, 1.95, 2.3],
+   "wear": [0, 1, 0.85, 0.72, 0.6, 0.48, 0.36],
+   "notes": ["", "Bullets mostly bruise.", "20% more health. Suits tear 15% slower.", "40% more health.", "65% more health. Suits tear 40% slower.", "95% more health.", "Over twice the health. Suits barely scuff."]
+  },
+  "wave": {
+   "name": "Shockfront",
+   "start": 1,
+   "key": "wave",
+   "blurb": "Clap a wall of air at them.",
+   "cost": [0, 150, 300, 520],
+   "power": [0, 1, 1.35, 1.75, 2.3],
+   "reach": [0, 18, 23, 28, 36],
+   "notes": ["", "Knocks down everyone in front of you.", "Hits harder and reaches farther.", "Tosses cars.", "Clears a whole street."]
+  },
+  "slam": {
+   "name": "Cornerstone",
+   "start": 1,
+   "key": "slam",
+   "blurb": "Come down fist first and shake the block.",
+   "cost": [0, 150, 300, 520],
+   "power": [0, 1, 1.35, 1.75, 2.3],
+   "reach": [0, 8, 10, 12.5, 16],
+   "notes": ["", "Throws back anyone nearby.", "Wider crater.", "Knocks cars into the air.", "The whole block feels it."]
+  },
+  "heat": {
+   "name": "Daybreak",
+   "start": 0,
+   "key": "heat",
+   "blurb": "Hold for twin beams of sunrise from your eyes.",
+   "cost": [300, 200, 360, 560],
+   "dps": [0, 38, 54, 74, 100],
+   "drain": [0, 16, 14, 12, 9],
+   "notes": ["Melt guns, cut metal, burn through machines.", "Melts guns out of hands.", "Burns hotter and lasts longer.", "Cuts machines apart.", "Noon at your convenience."]
+  },
+  "frost": {
+   "name": "Cold Front",
+   "start": 0,
+   "key": "frost",
+   "blurb": "Hold to breathe out winter. Puts out fires, freezes crooks solid.",
+   "cost": [300, 200, 360, 560],
+   "rate": [0, 0.7, 1.0, 1.5, 2.2],
+   "reach": [0, 13, 16, 20, 26],
+   "drain": [0, 15, 13, 11, 8],
+   "notes": ["Freeze crooks, stop cars, smother fires.", "Slows, then freezes.", "Freezes faster and reaches farther.", "Ice holds much longer.", "A blizzard with manners."]
+  },
+  "sight": {
+   "name": "Blueprint",
+   "start": 0,
+   "key": "sight",
+   "blurb": "See the city as a drawing. People and trouble show through walls.",
+   "cost": [180, 140, 280],
+   "reach": [0, 90, 160, 280],
+   "notes": ["See through walls.", "People within a block.", "People within two blocks.", "Half of downtown."]
+  },
+  "hear": {
+   "name": "Party Line",
+   "start": 0,
+   "key": "hear",
+   "blurb": "Listen to the whole city at once and pick out the calls for help.",
+   "cost": [150, 120, 240],
+   "head": [0, 20, 35, 55],
+   "notes": ["Hear trouble before the scanner does.", "20 extra seconds on every emergency.", "35 extra seconds, and the call tells you how many are in danger.", "55 extra seconds."]
+  }
+ }
 }

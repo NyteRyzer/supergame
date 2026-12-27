@@ -15,11 +15,11 @@ var playing := false
 var hud: Node              # set by the HUD
 var world: World
 var hero: Hero
-var crowd: Node
-var traffic: Node
+var crowd: Crowd
+var traffic: Traffic
 var director: Node
 var rooms: Node
-var fx: Node
+var fx: Fx
 var paused_clock := false
 var touch := false
 var quiet := false         # tests: no saving
@@ -34,7 +34,7 @@ func fresh() -> Dictionary:
 	var b := Rules.bal()
 	return {"v": 1, "name": "Alex Reyes", "hero_name": "Highrise", "body": "m", "look": {"skin": 1, "hair": "short", "hairc": 0, "top": "hoodie", "topc": "2f8f8a", "bottom": "jeans", "bottomc": "35507a", "extra": []},
 		"suit": "keystone", "owned": Rules.suits().starter.duplicate(), "wear": {}, "money": int(b.start_money), "day": 1, "hour": float(b.clock.start_hour), "path": "star", "home": "studio",
-		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "log": {}, "owed": 0}
+		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": []}
 
 
 func _ready() -> void:
@@ -134,7 +134,28 @@ func apply(d: Dictionary) -> void:
 	if not Rules.bal().homes.has(f.home): f.home = "studio"
 	if not Rules.bal().paths.has(f.path): f.path = "star"
 	f.look.skin = int(f.look.get("skin", 1)); f.look.hairc = int(f.look.get("hairc", 0))
+	var have := Rules.powers_at_start()
+	for id: String in have: have[id] = clampi(int(f.powers.get(id, have[id])), have[id], Rules.bal().powers[id].cost.size())
+	f.powers = have
 	s = f
+
+
+func tier(id: String) -> int:
+	return s.powers[id]
+
+
+func stat(id: String, k: String) -> float:
+	return Rules.power(id, k, s.powers[id])
+
+
+## Buys the next tier. Returns false if you cannot afford it or it is maxed out.
+func upgrade(id: String) -> bool:
+	var c := Rules.power_price(id, s.powers[id], s.path)
+	if c < 0 or not Rules.can_buy(s.money, c): return false
+	pay(-c, Rules.bal().powers[id].name + (" learned" if s.powers[id] == 0 else " upgraded"))
+	s.powers[id] += 1
+	save()
+	return true
 
 
 func bump(k: String) -> int:
@@ -146,7 +167,7 @@ func bump(k: String) -> int:
 func _actions() -> void:
 	var keys := {
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sink": [KEY_CTRL, KEY_C], "fast": [KEY_SHIFT],
-		"dodge": [KEY_Q], "wave": [KEY_1], "slam": [KEY_2], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E], "suit": [KEY_T], "mask": [KEY_H], "phone": [KEY_TAB, KEY_P], "map": [KEY_M], "menu": [KEY_ESCAPE], "fly": [KEY_X],
+		"dodge": [KEY_Q], "wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "hear": [KEY_6], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E], "suit": [KEY_T], "mask": [KEY_H], "phone": [KEY_TAB, KEY_P], "map": [KEY_M], "menu": [KEY_ESCAPE], "fly": [KEY_X],
 	}
 	var pads := {"jump": JOY_BUTTON_A, "sink": JOY_BUTTON_B, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "fast": JOY_BUTTON_LEFT_STICK, "dodge": JOY_BUTTON_LEFT_SHOULDER, "grab": JOY_BUTTON_RIGHT_SHOULDER, "suit": JOY_BUTTON_DPAD_UP, "mask": JOY_BUTTON_DPAD_LEFT, "wave": JOY_BUTTON_DPAD_RIGHT, "slam": JOY_BUTTON_DPAD_DOWN, "phone": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START, "use": JOY_BUTTON_RIGHT_STICK}
 	for a: String in keys:
@@ -169,4 +190,21 @@ func _act(a: String) -> void:
 
 ## What to show for a control in prompts.
 func key(a: String) -> String:
-	return {"jump": "Space", "sink": "Ctrl", "fast": "Shift", "dodge": "Q", "wave": "1", "slam": "2", "block": "R", "grab": "F", "use": "E", "suit": "T", "mask": "H", "phone": "Tab", "map": "M", "menu": "Esc", "light": "Left click", "heavy": "Right click", "fly": "X"}.get(a, a)
+	return {"jump": "Space", "sink": "Ctrl", "fast": "Shift", "dodge": "Q", "wave": "1", "slam": "2", "heat": "3", "frost": "4", "sight": "5", "hear": "6", "block": "R", "grab": "F", "use": "E", "suit": "T", "mask": "H", "phone": "Tab", "map": "M", "menu": "Esc", "light": "Left click", "heavy": "Right click", "fly": "X"}.get(a, a)
+
+
+## A beat of frozen time on a hard hit. Never in shared cities, where it would desync.
+func hitstop(secs: float) -> void:
+	if Net.online() or quiet: return
+	Engine.time_scale = .04
+	await get_tree().create_timer(secs, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+
+func crowd_look(p: Vector3) -> void:
+	if crowd: crowd.wow(p, 60.0)
+
+
+signal knocked
+func knocked_out() -> void:
+	bump("kos"); knocked.emit()

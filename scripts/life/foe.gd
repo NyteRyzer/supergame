@@ -1,0 +1,406 @@
+class_name Foe
+extends Node3D
+## A crook or a rogue machine. Simple movement, a readable wind-up before every attack, and a big fall.
+
+enum { IDLE, CHASE, WIND, HIT, STUN, FLUNG, DOWN, HELD, ICE, FLEE }
+const KINDS := {
+	"thug": {"hp": 46, "speed": 5.2, "dmg": 9, "range": 1.7, "wind": .55, "reach": .45},
+	"gun": {"hp": 38, "speed": 4.6, "dmg": 6, "range": 22.0, "wind": .85, "reach": .45},
+	"big": {"hp": 150, "speed": 3.6, "dmg": 20, "range": 2.6, "wind": .95, "reach": .8},
+	"drone": {"hp": 60, "speed": 11.0, "dmg": 8, "range": 26.0, "wind": .9, "reach": .9, "fly": 6.0, "scene": "EyeDrone", "tex": "machines", "scale": 1.3},
+	"shell": {"hp": 130, "speed": 8.0, "dmg": 18, "range": 3.4, "wind": .8, "reach": 1.4, "scene": "QuadShell", "tex": "machines", "scale": 1.5},
+	"boss": {"hp": 720, "speed": 6.0, "dmg": 26, "range": 7.0, "wind": 1.0, "reach": 3.2, "scene": "Trilobite", "tex": "machine_large", "scale": 3.6},
+}
+const JACKETS := ["3b3550", "5a3a4a", "2f4a4a", "4a4a5e", "6a4030"]
+static var all: Array[Foe] = []
+static var _slots := 0          # how many may attack at once
+
+var kind := "thug"
+var c := {}
+var hp := 40.0
+var full := 40.0
+var state := IDLE
+var t := 0.0
+var vel := Vector3.ZERO
+var down := false
+var metal := false
+var reach := .45
+var ice := 0.0
+var rig: Rig
+var anim: AnimationPlayer
+var body: Node3D
+var home := Vector3.ZERO
+var mark: Node3D             # what they are after: the hero, or a victim
+var post := ""               # idle pose: "rob", "guard"
+var net_id := 0
+var _slot := false
+var _yaw := 0.0
+var _gait := 0.0
+var _t := randf() * 9.0
+var _bar: Node3D
+var _line: MeshInstance3D
+var _wait := 0.0
+var _mat: ShaderMaterial
+var _strafe := 1.0
+var _shots := 0
+var _iced: MeshInstance3D
+var _heat := 0.0
+var _armed := true
+
+
+static func spawn(parent: Node, k: String, p: Vector3, yaw := 0.0, sd := 0) -> Foe:
+	var f := Foe.new(); f.kind = k; f.c = KINDS[k]; f.hp = f.c.hp * (1.0 + .05 * (Game.level() - 1)); f.full = f.hp; f.reach = f.c.reach; f.home = p; f._yaw = yaw
+	parent.add_child(f); f.global_position = p; f.rotation.y = yaw
+	f._build(sd if sd else randi())
+	all.append(f)
+	return f
+
+
+func _exit_tree() -> void:
+	all.erase(self); _free_slot()
+
+
+func _build(sd: int) -> void:
+	metal = c.has("scene")
+	if metal:
+		body = (load("res://assets/enemies/%s.gltf" % c.scene) as PackedScene).instantiate(); body.scale = Vector3.ONE * c.scale; body.rotation.y = PI; add_child(body)
+		_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/machine.gdshader"); _mat.set_shader_parameter("map", load("res://assets/enemies/%s.png" % c.tex))
+		for m: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false): m.material_override = _mat
+		anim = body.find_children("*", "AnimationPlayer", true, false)[0]
+		for a in ["Idle", "Run", "Walk"]:
+			if anim.has_animation(a): anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+		anim.play("Idle")
+		return
+	var r := RandomNumberGenerator.new(); r.seed = sd
+	rig = Rig.new(); add_child(rig); body = rig
+	var l := {"skin": r.randi() % 6, "hair": ["beanie", "buzz", "short", "cap", "none"][r.randi() % 5], "hairc": r.randi() % 5, "hatc": JACKETS[r.randi() % 5], "top": ["jacket", "hoodie", "jacket"][r.randi() % 3], "topc": JACKETS[r.randi() % 5], "underc": "d9d2c4", "bottom": "jeans", "bottomc": ["2f3550", "3a3340", "4a4a4a"][r.randi() % 3], "shoes": "2b2737", "maskc": ["b8332a", "2c2738", "d8a83a"][r.randi() % 3], "extra": ["m_bandana"] if r.randf() < .6 else ["m_balaclava"]}
+	if "m_balaclava" in l.extra: l.hair = "none"
+	rig.setup("big" if kind == "big" else ["cm", "cm", "cf"][r.randi() % 3], Parts.civilian(l)); rig.expression("angry"); rig.fist = .9
+	if kind == "big": rig.scale = Vector3.ONE * 1.12
+	if kind == "gun":
+		var g := Mesher.prop_node("pistol"); g.name = "Gun"; g.scale = Vector3.ONE * 1.3; add_child(g); g.top_level = true
+
+
+func center() -> Vector3:
+	return global_position + Vector3(0, 1.1 if not metal else reach * .8, 0)
+
+
+static func nearest(p: Vector3, r: float) -> Foe:
+	var b: Foe = null
+	for f in all:
+		if f.down: continue
+		var d := f.center().distance_to(p)
+		if d < r: r = d; b = f
+	return b
+
+
+## Best target in a direction: near and in front wins.
+static func best(p: Vector3, dir: Vector3, r: float) -> Foe:
+	var b: Foe = null; var bs := 1e9
+	for f in all:
+		if f.down or f.state == HELD: continue
+		var to := f.center() - p - Vector3(0, 1.1, 0); var d := to.length() - f.reach
+		if d > r: continue
+		var a := 1.0 - to.normalized().dot(dir.normalized())
+		if a > 1.1 and d > 3.0: continue
+		var s := d + a * 7.0
+		if s < bs: bs = s; b = f
+	return b
+
+
+static func blast(p: Vector3, r: float, dmg: float, push: float) -> void:
+	for f: Foe in all.duplicate():
+		var to := f.center() - p; var d := to.length()
+		if f.down or d > r + f.reach: continue
+		f.hit(dmg * lerpf(1.0, .4, d / r), to.normalized() * push + Vector3(0, push * .5, 0), true, "blast")
+
+
+static func left() -> int:
+	var n := 0
+	for f in all:
+		if not f.down: n += 1
+	return n
+
+
+# ------------------------------------------------------------------ being hit
+func can_grip() -> bool: return not metal and kind != "big" and state != FLUNG and not down
+
+
+func hit(dmg: float, push: Vector3, heavy: bool, how := "punch") -> bool:
+	if down or state == HELD and how != "thrown": return false
+	if state == ICE: dmg *= 2.0; Game.fx.chunks(center(), 14, Color("bfeaf5"), .25, 9.0); Game.fx.word("ice", center() + Vector3(0, 1, 0), 1.0); Sfx.at("shatter", center()); _thaw()
+	hp -= dmg; _show_bar(); _free_slot(); _hide_line()
+	flash()
+	var tough := kind in ["big", "shell", "boss"]
+	if hp <= 0.0: _fall(push + Vector3(0, 4, 0))
+	elif heavy and kind != "boss" and (not tough or dmg > 40.0): _go(FLUNG); vel = push * (.55 if tough else 1.0); vel.y = maxf(vel.y, 5.0)
+	elif not tough or dmg > 18.0:
+		if state != FLUNG: _go(STUN)
+		vel = push * .6
+	return true
+
+
+func flash() -> void:
+	var f := func(v: float) -> void:
+		if rig: rig.flash(v)
+		elif _mat: _mat.set_shader_parameter("flash", v)
+	f.call(.9); create_tween().tween_method(f, .9, 0.0, .14)
+
+
+func burn(n: float) -> void:
+	if down: return
+	if state == ICE: _thaw()
+	hp -= n; _heat += n; _show_bar()
+	if _heat > 9.0:
+		_heat = 0.0; flash(); Game.fx.word("zap", center() + Vector3(0, .8, 0), .6)
+		if kind == "gun" and _armed: _armed = false; c = KINDS.thug.duplicate(); c.hp = full; var g := get_node_or_null("Gun"); if g: g.queue_free(); Game.fx.say_burst("HOT HOT HOT!", center() + Vector3(0, 1.4, 0), .8)
+		if state in [IDLE, CHASE, WIND] and kind != "boss": _go(STUN); _free_slot(); _hide_line()
+	if hp <= 0.0: _fall(Vector3(0, 5, 0))
+
+
+func freeze(n: float) -> void:
+	if down or state == ICE or state == HELD: return
+	ice += n * (.35 if kind in ["big", "shell"] else .12 if kind == "boss" else 1.0)
+	if ice >= 1.0:
+		_go(ICE); _free_slot(); _hide_line(); Sfx.at("freeze", center()); vel = Vector3.ZERO
+		_iced = MeshInstance3D.new(); var b := Mesher.new(); b.prism(Vector3(0, -.1, 0), Mesher.ngon(7, reach + .5), 2.3 if not metal else reach * 2.0 + .4, Color(.75, .93, .98), -1, 0, Color(.9, .98, 1), .62); _iced.mesh = b.mesh(); _iced.material_override = Fx.paint(Color(.72, .92, .98, .55), false); add_child(_iced)
+		if anim: anim.pause()
+
+
+func _thaw() -> void:
+	ice = 0.0
+	if _iced: _iced.queue_free(); _iced = null
+	if anim: anim.play()
+	if state == ICE: _go(STUN)
+
+
+func collar(_by: Hero) -> void: _go(HELD); _free_slot(); _hide_line(); vel = Vector3.ZERO
+
+
+func let_go(v: Vector3) -> void:
+	if v.length() < 1.0: _go(FLUNG); vel = Vector3(0, 1, 0); hp -= 4
+	else: _go(FLUNG); vel = v
+
+
+func _fall(push: Vector3) -> void:
+	down = true; state = DOWN; t = 0.0; vel = push; hp = 0
+	if anim: anim.play("TurnOff" if anim.has_animation("TurnOff") else "Hit"); Game.fx.blast(center(), 1.4 if kind != "boss" else 5.0); Sfx.at("boom", center())
+	if _bar: _bar.queue_free(); _bar = null
+	var g := get_node_or_null("Gun"); if g: g.queue_free()
+	if _iced: _iced.queue_free()
+	Game.bump("foes")
+
+
+func _go(s: int) -> void: state = s; t = 0.0
+
+
+# ------------------------------------------------------------------ thinking
+func _physics_process(dt: float) -> void:
+	if get_tree().paused: return
+	t += dt; _t += dt; _wait -= dt
+	if state != ICE: ice = maxf(ice - dt * .12, 0.0)
+	var h := Game.hero; var p := global_position
+	match state:
+		DOWN:
+			_drift(dt)
+			if t > 14.0 or (metal and t > 5.0): Game.fx.puff(p + Vector3(0, .3, 0), 6); queue_free()
+		FLUNG:
+			_drift(dt)
+			if t > .25 and vel.length() < 1.2: _go(STUN)
+		HELD: pass
+		ICE:
+			if t > 5.0: _thaw()
+		STUN:
+			vel = vel.move_toward(Vector3.ZERO, 22 * dt); _move(vel * dt)
+			if t > (.42 if not metal else .3): _go(CHASE if mark or post == "" else CHASE); mark = h
+		IDLE:
+			if h and h.suited and h.center_dist(center()) < 17.0: mark = h; _go(CHASE); _wait = randf_range(.2, .9)
+			elif h and h.center_dist(center()) < 6.0 and not h.suited and post == "guard": mark = h; _go(CHASE); _wait = .8
+		CHASE: _chase(dt, h)
+		WIND:
+			_look_at(h.global_position, dt, 9.0)
+			if kind in ["gun", "drone", "boss"]: _aim_line(h.chest(), clampf(t / c.wind, 0, 1))
+			if t >= c.wind: _go(HIT); _strike(h)
+		HIT:
+			if kind == "shell" and t < .5: _move(_fwd() * 17.0 * dt); _bump_hero(h)
+			if kind in ["gun", "drone"] and _shots > 0 and t > .13: t = 0.0; _shots -= 1; _shoot(h)
+			if t > (.5 if _shots <= 0 else 9.0): _go(CHASE); _free_slot(); _wait = randf_range(.7, 1.7)
+		FLEE:
+			_look_at(p + (p - (h.global_position if h else Vector3.ZERO)), dt, 6.0); _move(_fwd() * 7.0 * dt)
+			if t > 7.0: queue_free()
+
+
+func _fwd() -> Vector3: return Vector3(-sin(_yaw), 0, -cos(_yaw))
+
+
+func _look_at(p: Vector3, dt: float, rate: float) -> void:
+	var d := p - global_position
+	_yaw = lerp_angle(_yaw, atan2(-d.x, -d.z), 1.0 - exp(-rate * dt)); rotation.y = _yaw
+
+
+func _chase(dt: float, h: Hero) -> void:
+	if h == null or h.mode == Hero.KO or h.indoors: _look_at(home, dt, 4.0); return
+	var to := h.global_position - global_position; var up := to.y; to.y = 0; var d := to.length()
+	_look_at(h.global_position, dt, 7.0)
+	if d > 95.0: _go(IDLE); return
+	var rng: float = c.range; var far := kind in ["gun", "drone"]
+	var can := _wait <= 0.0 and _clear(h) and (d < rng + .3 and (far or up < 2.6 or kind == "boss"))
+	if can and (_slot or _slots < 2 or kind == "boss"):
+		if not _slot: _slot = true; _slots += 1
+		_go(WIND); Sfx.at("tell", center()); return
+	var step := Vector3.ZERO; var side := _fwd().cross(Vector3.UP) * _strafe
+	if randf() < dt * .5: _strafe = -_strafe
+	if far:
+		if d > rng * .7: step = _fwd()
+		elif d < 7.0: step = -_fwd()
+		else: step = side * .5
+	elif d > rng * (.8 if _slots < 2 or _slot else 2.6): step = _fwd()
+	else: step = side * .45 if not _slot else Vector3.ZERO
+	for o in all:                 # keep off each other's toes
+		if o == self or o.down: continue
+		var q := global_position - o.global_position; q.y = 0
+		if q.length() < reach + o.reach + .5: step += q.normalized() * .6
+	_gait = step.length() * c.speed; _move(step.limit_length(1.0) * c.speed * dt)
+	if c.has("fly"):
+		var ty: float = Plan.ground(global_position.x, global_position.z) + c.fly + sin(_t * 1.3) * .8 + clampf(up, 0, 60.0) * .8
+		global_position.y = lerpf(global_position.y, ty, 1.0 - exp(-2.0 * dt))
+
+
+func _clear(h: Hero) -> bool:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(center(), h.chest(), 1)).is_empty()
+
+
+func _strike(h: Hero) -> void:
+	_hide_line()
+	match kind:
+		"gun", "drone": _shots = 2; _shoot(h)
+		"shell": Sfx.at("dash", center())
+		"boss":
+			var d := h.global_position.distance_to(global_position)
+			if d < 9.5: Game.fx.ring(global_position + Vector3(0, .3, 0), 9.0, Color("ff6a4a")); Game.fx.crack(global_position, 4.0); Sfx.at("slam", center()); h.shake(.6); if h.global_position.y - global_position.y < 3.5: h.hurt(c.dmg, center(), 14.0)
+			else: _shots = 4; _shoot(h)
+		_:
+			var to := h.chest() - center()
+			if to.length() < c.range + .9 and to.normalized().dot(_fwd()) > .2: h.hurt(c.dmg, center(), 5.0 if kind != "big" else 12.0); Sfx.at("hit", center())
+			else: Sfx.at("swish", center())
+	if anim: anim.play("Attack")
+
+
+func _bump_hero(h: Hero) -> void:
+	if h.chest().distance_to(center()) < 2.6: h.hurt(c.dmg, center(), 12.0); t = .5
+
+
+func _shoot(h: Hero) -> void:
+	var from := center() + _fwd() * (reach + .3) + Vector3(0, .25 if not metal else 0.0, 0)
+	var d := (h.chest() + h.velocity * .06 - from).normalized() + Vector3(randf_range(-.03, .03), randf_range(-.02, .02), randf_range(-.03, .03))
+	Shot.fire(from, d.normalized() * (58.0 if kind == "gun" else 40.0), c.dmg if kind != "boss" else 10.0, metal); Sfx.at("shot" if kind == "gun" else "zap", from); Game.fx.puff(from, 2, Color("ffd23f"), .22, 1.0)
+
+
+func _free_slot() -> void:
+	if _slot: _slot = false; _slots = maxi(_slots - 1, 0)
+
+
+# ------------------------------------------------------------------ moving
+func _move(d: Vector3) -> void:
+	if d.length() < .0001: return
+	var p := global_position
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, .9, 0), p + Vector3(0, .9, 0) + d.normalized() * (reach + .35) + d, 3)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty(): d = d.slide(hit.normal); d.y = 0
+	p += d
+	if not c.has("fly"): p.y = _under(p)
+	global_position = p
+
+
+## Floor below a point: the ground, or a roof if standing on one.
+func _under(p: Vector3) -> float:
+	var g := Plan.ground(p.x, p.z)
+	if p.y > g + 1.5:
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.0, 0), Vector3(p.x, g - .5, p.z), 1))
+		if not hit.is_empty(): g = maxf(g, hit.position.y)
+	return g
+
+
+## Knocked through the air: bounces off walls, skids to a stop.
+func _drift(dt: float) -> void:
+	if vel.length() < .05 and state == DOWN: return
+	vel.y -= 21.0 * dt
+	var p := global_position; var n := p + vel * dt; var o := Vector3(0, .8, 0)
+	if vel.length() > 3.0:
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + o, n + o + vel.normalized() * .5, 1))
+		if not hit.is_empty():
+			if absf(hit.normal.y) < .5:
+				if vel.length() > 10.0: Game.fx.word("land", hit.position + hit.normal, .9); Game.fx.puff(hit.position, 9, Color("d8cfc4"), .7, 5.0); Sfx.at("thud", p); hp -= 14.0 if not down else 0.0
+				vel = vel.bounce(hit.normal) * .35; n = p + hit.normal * .1
+	var g := _under(n)
+	if n.y <= g:
+		n.y = g
+		if vel.y < -5.0: Game.fx.puff(n, 5, Color("d8cfc4"), .5, 3.0); vel.y *= -.32; Sfx.at("thud", n)
+		else: vel.y = 0.0
+		vel.x = move_toward(vel.x, 0, absf(vel.x) * 5.0 * dt + 3.0 * dt); vel.z = move_toward(vel.z, 0, absf(vel.z) * 5.0 * dt + 3.0 * dt)
+		if Vector2(vel.x, vel.z).length() < .5 and vel.y == 0.0: vel = Vector3.ZERO
+	global_position = n
+	if not down and hp <= 0.0: _fall(vel)
+
+
+# ------------------------------------------------------------------ looks
+func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if _bar and cam: _bar.global_position = center() + Vector3(0, 1.25 if not metal else reach + .6, 0); _bar.global_basis = cam.global_basis; _bar.get_child(1).scale.x = maxf(hp / full, .001); _bar.get_child(1).position.x = -.5 * (1.0 - hp / full)
+	if metal:
+		if state == ICE: return
+		var want := "Run" if state == CHASE and _gait > 2.0 and anim.has_animation("Run") else "Idle"
+		if state in [IDLE, CHASE] and anim.current_animation != want: anim.play(want, .15)
+		return
+	if state == ICE: return
+	var rate := 14.0
+	match state:
+		DOWN:
+			if vel.length() > 2.0: Poses.tumble(rig, _t)
+			else: Poses.lying(rig, _t); rig.expression("closed")
+		FLUNG: Poses.tumble(rig, _t); rig.expression("scared"); rate = 22.0
+		HELD: rig.rest_pose(); rig.torso(10); for i in 2: rig.arm(i, 100 + sin(_t * 13 + i) * 24, 26); rig.elbow(i, 50); rig.leg(i, 24 + sin(_t * 11 + i * 3) * 30, 50 + sin(_t * 11 + i * 3) * 26, -20); rig.expression("scared")
+		STUN: Poses.hurt(rig, clampf(t / .42, 0, 1), 1.0); rate = 30.0; rig.expression("closed")
+		IDLE:
+			if post == "rob" or kind == "gun": Poses.aim(rig, _t, .9)
+			else: Poses.idle(rig, _t); rig.arm(0, 20, 12); rig.elbow(0, 96, 20); rig.arm(1, 20, 12); rig.elbow(1, 96, 24)
+		WIND:
+			if kind == "gun": Poses.aim(rig, _t)
+			else: Poses.strike(rig, "heavy", .27 * clampf(t / .3, 0, 1))
+		HIT:
+			rate = 40.0
+			if kind == "gun": Poses.aim(rig, _t); rig.elbow(0, 6 + 26 * maxf(0, 1 - t * 9))
+			else: Poses.strike(rig, "heavy" if kind == "big" else "cross", clampf(.3 + t * 1.5, 0, 1))
+		FLEE: _gait_run(dt, 7.0)
+		CHASE:
+			if _gait > 2.6: _gait_run(dt, _gait)
+			else: Poses.guard(rig, _t)
+	rig.commit(dt, rate)
+	var g := get_node_or_null("Gun")
+	if g: g.global_transform = rig.bone_global(Rig.HAND_R) * Transform3D(Basis(Vector3.UP, 0), Vector3(.06, -.02, -.10)); if state in [WIND, HIT, IDLE] and Game.hero: g.global_basis = Basis.looking_at(-_fwd() * -1.0, Vector3.UP).scaled(Vector3.ONE * 1.3)
+
+
+var _ph := 0.0
+func _gait_run(dt: float, sp: float) -> void:
+	_ph += dt * sp * 1.75; Poses.run(rig, _ph, .9)
+
+
+func _show_bar() -> void:
+	if _bar or down: return
+	_bar = Node3D.new(); _bar.top_level = true; add_child(_bar)
+	for i in 2:
+		var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.08, .17) if i == 0 else Vector2(1.0, .10); m.mesh = q; m.position.z = i * .01; m.material_override = Fx.paint(Color("26202f") if i == 0 else Color("f25a3a")); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _bar.add_child(m)
+	if kind == "boss": _bar.scale = Vector3.ONE * 3.0
+
+
+## The tell: a line from the muzzle that thickens until the shot.
+func _aim_line(to: Vector3, k: float) -> void:
+	if _line == null:
+		_line = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1, 1, 1); _line.mesh = b; _line.material_override = Fx.paint(Color("ff4a3a")); _line.top_level = true; _line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_line)
+	var from := center() + Vector3(0, .25, 0); var l := from.distance_to(to)
+	if l < .5: return
+	_line.global_transform = Transform3D(Basis.looking_at((to - from) / l).scaled_local(Vector3(.012 + .04 * k, .012 + .04 * k, l)), (from + to) * .5)
+
+
+func _hide_line() -> void:
+	if _line: _line.queue_free(); _line = null

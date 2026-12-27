@@ -92,6 +92,29 @@ static func can_buy(money: int, price: int) -> bool:
 	return money >= price
 
 
+# ------------------------------------------------------------------ powers bought with money
+static func powers_at_start() -> Dictionary:
+	var d := {}
+	for id: String in bal().powers: d[id] = int(bal().powers[id].start)
+	return d
+
+
+## Price of the next tier, or -1 once a power is maxed out.
+static func power_price(id: String, tier: int, path := "hero") -> int:
+	var cost: Array = bal().powers[id].cost
+	if tier >= cost.size(): return -1
+	return int(roundf(cost[tier] * (1.0 - bal().paths[path].get("upgrade_off", 0.0)) / 5.0) * 5.0)
+
+
+static func power(id: String, stat: String, tier: int) -> float:
+	var a: Array = bal().powers[id][stat]
+	return a[clampi(tier, 0, a.size() - 1)]
+
+
+static func can_lift(kind: String, strength: int) -> bool:
+	return strength >= int(bal().weights.get(kind, 1))
+
+
 # ------------------------------------------------------------------ progress
 static func xp_for(level: int) -> int:
 	var l: Dictionary = bal().levels

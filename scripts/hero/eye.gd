@@ -1,0 +1,88 @@
+class_name Eye
+extends Camera3D
+## The camera: orbits the hero, pulls back with speed, and draws the ink, speed lines and hit frames.
+
+var yaw := 0.0
+var pitch := -.14
+var ink: ShaderMaterial
+var target: Hero
+var dist := 4.7
+var _d := 4.7
+var _shake := 0.0
+var _impact := 0.0
+var _print := 0.0
+var blue := 0.0              # Blueprint view, 0..1
+var cine: Array = []         # fixed shot [position, look at] used by cut scenes
+var _p := Vector3.ZERO
+var _roll := 0.0
+
+
+func _ready() -> void:
+	far = 7000; fov = 66; near = .12; current = true
+	process_priority = 10
+
+
+func look(dx: float, dy: float) -> void:
+	var s: float = .0028 * Game.opts.sens
+	yaw = wrapf(yaw - dx * s, -PI, PI)
+	pitch = clampf(pitch - dy * s * (-1.0 if Game.opts.invert else 1.0), -1.35, 1.25)
+
+
+func shake(v: float) -> void:
+	if Game.opts.shake: _shake = minf(maxf(_shake, v), 1.0)
+
+
+## Two-tone frame on a heavy hit.
+func impact(v := 1.0) -> void:
+	_impact = v; _print = 6.0
+
+
+func forward() -> Vector3:
+	return -Basis.from_euler(Vector3(pitch, yaw, 0)).z
+
+
+func flat() -> Basis:
+	return Basis(Vector3.UP, yaw)
+
+
+func snap() -> void:
+	_p = target.global_position; _d = dist
+
+
+func _process(dt: float) -> void:
+	if target == null: return
+	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if stick.length() > .16 and not target.busy(): look(stick.x * dt * 1100.0, stick.y * dt * 800.0)
+	var sp := target.velocity.length()
+	var bo := target.boost_k
+	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0)
+	if target.indoors: want = 4.4
+	var head := target.global_position + Vector3(0, 1.62 if not target.indoors else 1.35, 0)
+	_p = head if _p.distance_to(head) > 30.0 else _p.lerp(head, 1.0 - exp(-26.0 * dt))
+	var bs := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var side := bs.x * (.62 if target.mode == Hero.WALK and not target.indoors else 0.0)
+	if not cine.is_empty():
+		global_position = cine[0]; look_at(cine[1])
+	else:
+		var from := _p + side; var sh := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(_p, from + bs.x * .35, 1)) if side.length() > .1 and not target.indoors else {}
+		if not sh.is_empty(): from = _p + side.normalized() * maxf(_p.distance_to(sh.position) - .4, 0.0)
+		var to := from + bs.z * want
+		if not target.indoors:
+			var q := PhysicsRayQueryParameters3D.create(from, to + bs.z * .3, 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty(): want = maxf(from.distance_to(hit.position) - .35, .7)
+		_d = want if want < _d else lerpf(_d, want, 1.0 - exp(-5.0 * dt))
+		var at := from + bs.z * _d
+		if not target.indoors: at.y = maxf(at.y, Plan.ground(at.x, at.z) + .3)
+		elif target.room: at = target.room.camera_fit(at, _p)
+		global_position = at; global_basis = bs
+	_roll = lerpf(_roll, target.bank * .10, 1.0 - exp(-5.0 * dt)); rotate_object_local(Vector3.BACK, _roll)
+	_shake = maxf(_shake - dt * 2.2, 0.0)
+	if _shake > 0.0:
+		var t := Time.get_ticks_msec() * .001; var a := _shake * _shake
+		rotate_object_local(Vector3.RIGHT, sin(t * 71.0) * .035 * a); rotate_object_local(Vector3.BACK, sin(t * 57.0 + 1) * .05 * a); global_position += bs.x * sin(t * 83.0) * .16 * a
+	fov = lerpf(fov, 66.0 + clampf(sp * .16, 0, 15.0) + bo * 12.0 if cine.is_empty() else 50.0, 1.0 - exp(-6.0 * dt))
+	_impact = maxf(_impact - dt * 13.0, 0.0); _print = maxf(_print - dt * 22.0, 0.0)
+	if ink:
+		ink.set_shader_parameter("impact", 1.0 if _impact > .25 else 0.0); ink.set_shader_parameter("misprint", _print)
+		ink.set_shader_parameter("speed", clampf((sp - 58.0) / 150.0, 0, .55) + bo * .45); ink.set_shader_parameter("blue", blue)

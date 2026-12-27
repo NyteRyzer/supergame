@@ -12,7 +12,9 @@ varying vec3 wn;
 
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
+varying flat vec4 inst;   // parked cars carry their paint colour per instance
 void vertex() {
+	inst = INSTANCE_CUSTOM;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -89,7 +91,7 @@ void fragment() {
 		c = mix(mix(c, vec3(0.12, 0.15, 0.30), night), lit, on);
 		glow = on;
 	} else if (k > 0.3 && k < 0.4) {
-		c *= tint;
+		c *= (dot(inst.rgb, vec3(1.0)) > 0.05 ? inst.rgb : tint);
 	} else if (k < 0.25) {
 		glow = mix(0.35, 1.0, u_night);
 	}

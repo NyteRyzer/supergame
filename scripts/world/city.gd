@@ -8,7 +8,6 @@ const DARKC := "3b3550"
 
 var scatter: Scatter
 var ar: Arch
-var parked: Array = []        # [position, yaw, seed] for the traffic system
 var towers: Array = []        # [name, position, height] of every named tower
 var spinners: Array = []      # [node, axis, speed]
 var _rng: RandomNumberGenerator
@@ -212,7 +211,7 @@ func _street(o: Vector3, kind: String) -> void:
 		scatter.add("signal", o + bs * Vector3(36.2, .15, -36.2), yaw)
 		for k in 6:
 			if _rng.randf() < .34:
-				parked.append([o + bs * Vector3(-26.0 + k * 9.5, 0, -38.45), yaw + 90.0, _rng.randi()])
+				scatter.park(o + bs * Vector3(-26.0 + k * 9.5, 0, -38.45), yaw + 90.0, _rng.randi())
 
 
 # ------------------------------------------------------------------ districts
@@ -467,7 +466,7 @@ func _precinct(m: Mesher, d: Mesher, o: Vector3) -> void:
 		m.prism(p + Vector3(s * 7.4, 0, 29.8), Mesher.ngon(6, .3), 3.2, Mesher.col(DARKC)); m.prism(p + Vector3(s * 7.4, 3.2, 29.8), Mesher.ngon(8, .7), 1.1, Mesher.col("5fa0e8", Mesher.GLOW))
 	ar.text("NINTH PRECINCT", p + Vector3(0, 13.6, 29.0), 0, 2.1, Color("3a5f9a"), Color("fffdf4"))
 	ar.doorway(d, p + Vector3(0, 0, 28.8), 5, "3a5f9a")
-	for i in 3: parked.append([o + Vector3(-22 + i * 9, .15, 33.2), 90.0, -1])
+	for i in 3: scatter.park(o + Vector3(-22 + i * 9, .15, 33.2), 90.0, -1)
 
 
 func _larkspur(m: Mesher, d: Mesher, o: Vector3) -> void:
