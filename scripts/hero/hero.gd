@@ -682,7 +682,7 @@ func _puppet(dt: float) -> void:
 
 
 func show_held(k: String) -> void:
-	if k == _show: return
+	if k == _show or (k != "" and not k in Heavy.LONG and not k in Scatter.CARS and not k in Scatter.LOOSE and k != "bus"): return
 	_show = k
 	if held: held.queue_free(); held = null
 	if k != "": held = Heavy.make(k, Color.WHITE); get_parent().add_child(held); _t_lift = 1.0

@@ -40,7 +40,7 @@ func fresh() -> Dictionary:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	touch = DisplayServer.is_touchscreen_available() and not OS.has_feature("editor")
+	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	if FileAccess.file_exists("user://options.json"):
 		var o: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://options.json"))
 		if o is Dictionary: opts.merge(o, true)
@@ -200,13 +200,26 @@ func _actions() -> void:
 		var j := InputEventJoypadMotion.new(); j.axis = AXES[a][0]; j.axis_value = AXES[a][1]; j.device = -1; InputMap.action_add_event(a, j)
 
 
+	# Godot leaves A and B out of its menu actions, so a controller could move around a menu but not press anything.
+	for q: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var j := InputEventJoypadButton.new(); j.button_index = q[1]; j.device = -1; InputMap.action_add_event(q[0], j)
+
+
 func _act(a: String) -> void:
 	if not InputMap.has_action(a): InputMap.add_action(a, .25)
 
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > .4): pad = true
-	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3.0): pad = false
+	elif e is InputEventScreenTouch: touch = true; pad = false
+	elif e.device == InputEvent.DEVICE_ID_EMULATION: pass      # a tap also arrives as a pretend mouse
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3.0):
+		pad = false; touch = touch and OS.has_feature("mobile")
+
+
+## Hides the pointer and lets it steer the camera, on machines that have one.
+func grab_mouse() -> void:
+	if not touch and not OS.has_feature("mobile"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## What to call a control in prompts, for whatever the player is holding.

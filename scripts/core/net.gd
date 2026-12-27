@@ -63,8 +63,20 @@ func _hello(c: Dictionary) -> void:
 	if first:
 		var h := Hero.new(); h.local = false; Game.main.add_child(h); var l := Label3D.new(); l.font = Ink.loud(); l.font_size = 48; l.outline_size = 16; l.modulate = Ink.SUN; l.outline_modulate = Ink.LINE; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.pixel_size = .006; l.position.y = 2.5; h.add_child(l)
 		peers[id] = {"hero": h, "tag": l, "p": Vector3(0, -900, 0), "v": Vector3.ZERO, "yaw": 0.0}; h.global_position = Vector3(0, -900, 0)
-	var q: Dictionary = peers[id]; q["card"] = c; q.hero.dress(c.look, c.body, c.suit, bool(c.suited), bool(c.masked)); q.tag.text = str(c.hero_name if c.suited else c.name).left(18)
+	var q: Dictionary = peers[id]; q["card"] = c; q.hero.dress(_look(c.look), c.body, c.suit, bool(c.suited), bool(c.masked)); q.tag.text = str(c.hero_name if c.suited else c.name).left(18)
 	if first: Game.say("%s is in the city." % str(c.name).left(18), "good"); changed.emit()
+
+
+## Only the parts of a look this version knows, so a stranger's data cannot break the wardrobe.
+static func _look(l: Dictionary) -> Dictionary:
+	var d: Dictionary = Game.fresh().look
+	for k: String in d:
+		var v: Variant = l.get(k)
+		if d[k] is int and (v is int or v is float): d[k] = clampi(int(v), 0, 20)
+		elif d[k] is String and v is String and (v as String).length() < 20: d[k] = v
+		elif d[k] is Array and v is Array: d[k] = (v as Array).filter(func(x: Variant) -> bool: return x in ["glasses", "backpack", "beard", "m_domino", "m_bandana"])
+	for k: String in ["topc", "bottomc"]: if not Color.html_is_valid(d[k]): d[k] = "2f8f8a"
+	return d
 
 
 ## Clothes changed: tell everyone.

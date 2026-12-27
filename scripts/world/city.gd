@@ -195,7 +195,7 @@ func _street(o: Vector3, kind: String) -> void:
 	for side in 4:
 		var yaw := side * 90.0
 		var bs := Basis(Vector3.UP, deg_to_rad(yaw))
-		for k: float in [-24.0, 0.0, 24.0]:
+		for k: float in [-30.0, -10.0, 10.0, 30.0]:
 			scatter.add("lamp", o + bs * Vector3(k, .15, -35.9), yaw)
 		var step := 12.0 if leafy else 24.0
 		var x := -18.0

@@ -57,8 +57,11 @@ func _process(_dt: float) -> void:
 
 func _drop_all() -> void:
 	for f: int in held: Input.action_release(BTNS[held[f]][0])
+	# Only what the thumbs were holding: a controller stick may already be pushed when these buttons hide.
+	if stick >= 0:
+		for a in ["left", "right", "fwd", "back"]: Input.action_release(a)
+	if latched: Input.action_release("fast")
 	held.clear(); stick = -1; look = -1; latched = false
-	for a in ["left", "right", "fwd", "back", "fast"]: Input.action_release(a)
 
 
 func _input(e: InputEvent) -> void:

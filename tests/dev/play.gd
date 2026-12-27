@@ -35,6 +35,17 @@ func _ready() -> void:
 					if it[i].kind == w[1] and d < bd: bd = d; best = i
 				h.global_position = it[best].xf.origin + Vector3(float(w[2]), .1, float(w[3])); main.eye.snap()
 			"real": pass
+			"open":
+				match w[1]:
+					"map": Game.hud.open(BigMap.new())
+					"pause": Game.hud.open(Options.Pause.new())
+					"phone": Game.hud.open(Phone.new())
+					"shop": var ss := SuitShop.new(); ss.shop = true; Game.hud.open(ss)
+					"camera": Game.hud.open(PhotoMode.new())
+					"headline": var hl := Games.Headline.new(); hl.kind = "bus"; hl.place = "The Drum"; hl.lead = "Your photo scored 92."; Game.hud.open(hl)
+					"story": Story.play(int(w[2]))
+					"race": Game.places.races.start(int(w[2]))
+				await _wait(.5)
 			"hud": var hd := Hud.new(); main.add_child(hd); main.move_child(hd, 0)
 			"clock": Game.paused_clock = w[1] == "off"
 			"director": Game.director.enabled = w[1] == "on"

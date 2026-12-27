@@ -38,7 +38,7 @@ func begin(fresh: bool) -> void:
 	hero.rotation.y = hero.yaw
 	if fresh: eye.yaw = hero.yaw; eye.pitch = -.12
 	eye.snap(); Game.save(); Sfx.music("day"); Coach.reset()
-	if not Game.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.grab_mouse()
 
 
 func director_reset() -> void:

@@ -73,7 +73,7 @@ func close(c: Control) -> void:
 	if is_instance_valid(c): c.queue_free()
 	modal = not screens.is_empty(); cool = .16
 	if modal: focus_first(screens.back())
-	if not modal and not Game.touch and Game.playing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not modal and Game.playing: Game.grab_mouse()
 
 
 func fade_through(mid: Callable, words := "") -> void:
@@ -115,7 +115,7 @@ func _process(dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if modal or not Game.playing: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: Game.hero.eye.look(e.relative.x, e.relative.y)
-	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and e.device != InputEvent.DEVICE_ID_EMULATION: Game.grab_mouse()
 
 
 class Board extends Control:
@@ -154,7 +154,7 @@ class Board extends Control:
 		if not hud.cover.is_empty(): _cover(w, hh)
 		if hud.banner_t < 3.4 and hud.banner != "":
 			var k := clampf(hud.banner_t * 5.0, 0, 1) * clampf((3.4 - hud.banner_t) * 4.0, 0, 1)
-			Ink.text(self, Vector2(w * .5, hh * .27), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
+			Ink.text(self, Vector2(w * .5, hh * (.27 if hud.hint_t <= 0.0 else .38)), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
 		if hud.combo >= 3:
 			var p := Vector2(w - 150, hh * .40); var r := 46.0 + sin(_t * 18) * 3.0 * clampf(hud.combo_t - 2.2, 0, 1) * 2
 			Ink.burst(self, p, r, Ink.SUN, 11, _t * .3); Ink.text(self, p + Vector2(0, 14), "x%d" % hud.combo, 40, Ink.RED, true, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
@@ -215,7 +215,7 @@ class Board extends Control:
 		if hud.hint_t > 0.0 and hud.hint != "":
 			var lines := _wrap(hud.hint, 20, 560); var bw := 0.0
 			for s: String in lines: bw = maxf(bw, Ink.width(s, 20))
-			var r := Rect2(w * .5 - bw * .5 - 18, hh * .70 - lines.size() * 25, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
+			var r := Rect2(w * .5 - bw * .5 - 18, 144.0 if Game.director.now and Game.director.tracking else 84.0, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
 			for i in lines.size(): Ink.text(self, Vector2(w * .5, r.position.y + 28 + i * 25), lines[i], 20, Ink.LINE, false, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in list.size():
 			var q: Array = list[list.size() - 1 - i]; var kw := maxf(Ink.width(q[0], 20) + 14, 30.0); var tw := Ink.width(q[1], 21); var x := w * .5 - (kw + 10 + tw) * .5
@@ -229,7 +229,7 @@ class Board extends Control:
 		Ink.bar(self, Rect2(x + 4, 62, tw - 8, 9), i.time / i.limit, Ink.SUN if i.time > 20.0 or fmod(_t, .5) < .25 else Color("ffffff"))
 		var st := i.status(); if st == "": st = Plan.corner(i.pos)
 		Ink.text(self, Vector2(w * .5, 98), st, 21, Color("fffaf0"), true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
-		if i.arrived and i.note != "": Ink.text(self, Vector2(w * .5, 122), i.note, 17, Color("fff3c0"), false, 9, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		if i.arrived and i.note != "": Ink.text(self, Vector2(w * .5, 124), i.note, 20, Color("fff3c0"), false, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 
 	## World markers, pinned to the screen edge when out of view.
 	func _marks(h: Hero) -> void:
