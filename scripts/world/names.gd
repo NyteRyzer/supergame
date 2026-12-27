@@ -45,7 +45,7 @@ const TRADES := {
 	"camera": ["camera", "tech deco slab", "Cameras|Photo|Portraits", "Shutter|Lens|Flashbulb|Tripod|Negative", "Shutter Street|Say Cheese|Flash in the Pan|Focus Pocus|Snap Judgment|Over Exposed", "ONE HOUR PRINTS|PASSPORTS|BLURS EXPLAINED", "camera film camera bulb"],
 	"toys": ["robot", "chunky pop tech", "Toys|Games|Hobbies", "Marble|Yo-Yo|Robot|Kite|Spinning Top", "Toy Boat Toy Boat|Tin Soldier Toys|Playing for Keeps|Marbles Found|Wind-Up Alley|Batteries Extra", "GROWN-UPS ALLOWED|NOW WITH LASERS", "robot rocket dice robot"],
 	"arcade": ["invader", "tech pop chunky", "Arcade|Games|Pinball", "Joystick|Flipper|Token|Pixel|Tilt", "Insert Coin|High Score|Extra Life|Game Over Easy|Button Mashers|Level Nine", "25 CENTS|PLAYER TWO WANTED", "invader rocket invader dice"],
-	"pharmacy": ["mortar", "slab deco script", "Pharmacy|Drugs|Apothecary", "Remedy|Tonic|Lozenge|Beaker|Balm", "Owl Drug|The Pill Box|Cough It Up|Bitter Pill|Spoonful Drugs|Take Two", "SODA FOUNTAIN|CAPE RASH CREAM|OPEN SUNDAYS", "mortar pill drop pill"],
+	"pharmacy": ["mortar", "slab deco script", "Pharmacy|Drugstore|Apothecary", "Remedy|Tonic|Lozenge|Beaker|Balm", "Owl Drug|The Pill Box|Cough It Up|Bitter Pill|Spoonful Drugs|Take Two", "SODA FOUNTAIN|CAPE RASH CREAM|OPEN SUNDAYS", "mortar pill drop pill"],
 	"dentist": ["tooth", "chunky slab script", "Dentist|Dental|Dentures", "Molar|Bicuspid|Crown|Floss", "Tooth Fairly|Open Wide|Brace Yourself|The Tooth Hurts|Crown & Bridge|Drill Team", "PAINLESS, MOSTLY|WALK IN, FLOAT OUT", "tooth tooth heart tooth"],
 	"optician": ["glasses", "deco tech slab", "Optical|Eyeglasses|Spectacles", "Monocle|Lens|Bifocal|Iris", "Spex Appeal|Eye Spy Optical|Seeing Is Believing|Site for Sore Eyes|Second Sight|Clear as Day", "CAN YOU READ THIS|DISGUISES IN STOCK", "glasses eye glasses eye"],
 	"pets": ["paw", "chunky hand script", "Pets|Pet Supply|Grooming", "Whisker|Beagle|Hamster|Parakeet|Collar", "Paws & Reflect|Fur Real|The Cat's Meow|Hairy Business|Fins & Needles|Get Stuffed", "KITTENS INSIDE|PARROT IS NOT FOR SALE", "cat paw fish cat"],
@@ -117,6 +117,15 @@ func _fresh(make: Callable) -> String:
 	return n
 
 
+## One of what a shop sells, for names like "Sandwich Garden".
+static func single(word: String) -> String:
+	if not word.ends_with("s") or word.ends_with("ss") or "&" in word: return word
+	if word in ["Eyeglasses", "Spectacles", "Sporting Goods", "Electronics", "Athletics", "Funnies"]: return word      # always plural
+	for e: String in ["ches", "shes", "sses", "xes"]: if word.ends_with(e): return word.left(-2)
+	if word.ends_with("ies") and not word in ["Smoothies", "Cookies", "Pies", "Movies"]: return word.left(-3) + "y"
+	return word.left(-1)
+
+
 ## A shop: name, the small words above it (lead) and the big ones (main), trade, icon, lettering families, small print and window display.
 func shop(trade := "") -> Dictionary:
 	if trade == "":
@@ -127,7 +136,7 @@ func shop(trade := "") -> Dictionary:
 	if pun != null and not used.has(pun) and _rng.randf() < .8: main = pun; used[pun] = true
 	else:
 		for i in 60:
-			var word := _any(t[2]); var thing := _any(t[3]); var one: String = word.trim_suffix("s") if not word.ends_with("ss") and not "&" in word else word
+			var word := _any(t[2]); var thing := _any(t[3]); var one := single(word)
 			match _rng.randi() % 9:
 				0, 1: lead = "The"; main = "%s %s" % [_any(ADJ), thing]
 				2: lead = "%s %s's" % [_any(TITLE), _any(FIRST)]; main = word

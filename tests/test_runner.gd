@@ -140,6 +140,10 @@ func _city() -> void:
 		for ch in Glyphs.say(l[0], l[1]):
 			if ch != " " and not (Glyphs.face(l[1])["g"] as Dictionary).has(ch): lost["%s in %s" % [ch, l[1]]] = l[0]
 	print("  %d towers, no two alike; %d shops, %d looks, %d names; %d lines of lettering, %d different; %d fronts" % [ar.made.size(), shops, looks.size(), names.size(), lines.size(), texts.size(), fronts])
+	for q: Array in [["Sandwiches", "Sandwich"], ["Watches", "Watch"], ["Mattresses", "Mattress"], ["Hobbies", "Hobby"], ["Smoothies", "Smoothie"], ["Books", "Book"], ["Delicatessen", "Delicatessen"], ["Eyeglasses", "Eyeglasses"]]: eq("one of " + q[0], Names.single(q[0]), q[1])
+	for t: Array in Names.TRADES.values():
+		for w in (t[2] as String).split("|"):
+			var one := Names.single(w); ok("%s is spelled right" % one, one == w or not (one.ends_with("che") or one.ends_with("sse") or one.ends_with("she") or (one.ends_with("ie") and one != "Smoothie")))
 	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", texts.size() > 2500); eq("fronts with nothing in them", empty, 0)
 	eq("no two shops share a sign", looks.size(), shops); eq("no two shops share a name", names.size(), shops); ok("every letter can be painted %s" % [lost], lost.is_empty())
 	# a street looks the same after you have been away
