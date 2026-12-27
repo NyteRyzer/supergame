@@ -56,7 +56,7 @@ func _go() -> void:
 
 func _show() -> void:
 	st.clear()
-	if tab == 1: st.add_actor(Game.body_id(true), Parts.hero(Game.s.look, Rules.suits().suits[Game.s.suit], true), "akimbo", Vector3.ZERO, 8, "happy")
+	if tab == 1: st.add_cape(st.add_actor(Game.body_id(true), Parts.hero(Game.s.look, Game.suit_of(Game.s.suit), true), "akimbo", Vector3.ZERO, 8, "happy"), Game.suit_of(Game.s.suit))
 	else: st.add_actor(Game.body_id(false), Parts.civilian(Game.s.look), "idle" if tab == 0 else {"star": "photo", "college": "phone", "hero": "arms"}[Game.s.path], Vector3.ZERO, 8, "happy")
 
 

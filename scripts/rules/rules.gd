@@ -121,6 +121,17 @@ static func can_lift(kind: String, strength: int) -> bool:
 
 
 ## How hard the city hits back. how is one of the names in the balance sheet.
+const DYES := ["main", "second", "accent", "capec"]
+## A suit in somebody's own colours: their look carries the dyes, so friends see them too.
+static func dyed(id: String, look: Dictionary) -> Dictionary:
+	var d: Dictionary = suits().suits[id]; var all: Variant = look.get("dyes", {})
+	if not all is Dictionary or not all.get(id) is Dictionary: return d
+	d = d.duplicate(); var y: Dictionary = all[id]
+	for k: String in DYES: if y.has(k) and Color.html_is_valid(str(y[k])): d[k] = str(y[k])
+	if y.has("accent"): d.erase("boot"); d.erase("glove")
+	return d
+
+
 static func hard(how: String, k: String) -> float: return float(bal().difficulty.get(how, bal().difficulty.normal)[k])
 
 

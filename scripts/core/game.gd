@@ -36,7 +36,7 @@ func fresh() -> Dictionary:
 	var b := Rules.bal()
 	return {"v": 1, "name": "Alex Reyes", "hero_name": "Highrise", "body": "m", "look": {"skin": 1, "hair": "short", "hairc": 0, "top": "hoodie", "topc": "2f8f8a", "bottom": "jeans", "bottomc": "35507a", "extra": []},
 		"suit": "keystone", "owned": Rules.suits().starter.duplicate(), "wear": {}, "money": int(b.start_money), "day": 1, "hour": float(b.clock.start_hour), "path": "star", "home": "studio",
-		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": [], "job": {}, "way": {}, "runs": {}, "mail": [], "chapter": 0}
+		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "pages": [], "fans": 0, "daily": {}, "medals": [], "ghosts": {}, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": [], "job": {}, "way": {}, "runs": {}, "mail": [], "chapter": 0}
 
 
 func _ready() -> void:
@@ -71,6 +71,7 @@ func new_day() -> void:
 	if s.path == "college" and not s.marks.is_empty():
 		var st := Rules.stipend(s.marks)
 		if st > 0: pay(st, "Student stipend")
+	if Favours.merch() > 0: pay(Favours.merch(), "T-shirt sales")
 	day_started.emit(s.day)
 	save()
 
@@ -110,6 +111,10 @@ func set_wear(v: float) -> void:
 	s.wear[s.suit] = clampf(v, 0, 1)
 
 
+## A suit the way you have dyed it.
+func suit_of(id: String) -> Dictionary: return Rules.dyed(id, s.look)
+
+
 func body_id(heroic: bool) -> String:
 	return ("h" if heroic else "c") + s.body
 
@@ -142,6 +147,7 @@ func apply(d: Dictionary) -> void:
 	if not Rules.suits().suits.has(f.suit): f.suit = "keystone"
 	if not Rules.bal().homes.has(f.home): f.home = "studio"
 	if not Rules.bal().paths.has(f.path): f.path = "star"
+	f.pages = f.pages.map(func(v: Variant) -> int: return int(v)); f.medals = f.medals.map(func(v: Variant) -> int: return int(v))
 	f.look.skin = int(f.look.get("skin", 1)); f.look.hairc = int(f.look.get("hairc", 0))
 	var have := Rules.powers_at_start()
 	for id: String in have: have[id] = clampi(int(f.powers.get(id, have[id])), have[id], Rules.bal().powers[id].cost.size())

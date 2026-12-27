@@ -7,11 +7,12 @@ var spot := {}
 var outdoors := {}            # id -> Person, named people out in the open
 var busy := false
 var races: Races
+var fav: Favours
 var _t := 0.0
 
 
 func _ready() -> void:
-	races = Races.new(); add_child(races)
+	races = Races.new(); add_child(races); fav = Favours.new(); add_child(fav)
 	Game.knocked.connect(_knocked)
 	Game.day_started.connect(_new_day)
 
@@ -46,6 +47,7 @@ func _outside(h: Hero) -> Dictionary:
 			"bank": return {"label": "Use the cash machine", "id": "bank"}
 		if Plan.PLACES[id].room == "home" and s.home != id: return {"label": "See the place: %s" % nm, "id": "view:" + id}
 		return {"label": "Enter " + nm, "id": "enter:" + id}
+	var small := fav.near(p); if not small.is_empty(): return small
 	return races.near(p)
 
 
@@ -58,6 +60,7 @@ func _use(id: String) -> void:
 		"view": _view_home(a[1])
 		"talk": _talk(a[1])
 		"race": races.start(int(a[1]))
+		"food", "sign": fav.use(a[0], int(a[1]))
 		"bus_city", "bus_town": _bus(a[0])
 		"photo": _photo()
 		"hospital": if _spend(15, "St. Brigid's clinic"): Game.hero.hp = Game.hero.max_hp(); Game.say("Patched up. They did not ask about the cape.", "good")

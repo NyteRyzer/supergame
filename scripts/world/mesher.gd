@@ -12,6 +12,7 @@ const LIT := 0.275             # sign boards and awnings: painted by day, lamp-l
 const GLOW := 0.2
 
 const FAINT := [.075, .16]     # a detail this many metres across leaves the picture once that is less than a pixel, some 45 and 90 m off
+const ROOFS := 5.0            # anything broad drawn above this is solid too: parapets, penthouses, crowns
 const HEAD := 2.0              # things that start above this can be seen from below, so they get an underside
 
 ## Window spacing of each facade style, across and up, as drawn by world.gdshader.
@@ -156,7 +157,7 @@ func box(p: Vector3, s: Vector3, k: Color, style := -1, seed_ := 0.0, roof := Co
 	var r := roof if roof.a > 0.0 else k
 	quad(Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3(x0, y1, z0), Vector3.UP, r)
 	if y0 > HEAD and s.y < 4.0: quad(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.DOWN, k)
-	if solid:
+	if solid or (p.y > ROOFS and minf(s.x, s.z) >= 3.0 and s.y >= .25):
 		solids.append([Transform3D(Basis(), p + Vector3(0, s.y * .5, 0)), s])
 
 
@@ -234,7 +235,7 @@ func prism(p: Vector3, pts: PackedVector2Array, h: float, k: Color, style := -1,
 			ix.append(i0); ix.append(i0 + i + 1); ix.append(i0 + i)
 		if shade: _keep(x0); if pts[0].length_squared() * top * top > .12: _cast(v.slice(i0))
 	if p.y > HEAD and (h < 4.0 or top < .99): _soffit(p, pts, k)
-	if solid:
+	if solid or (p.y > ROOFS and h >= .2 and _broad(pts)):
 		hull(p, [[pts, 0.0], [_scaled(pts, top), h]])
 
 
@@ -246,6 +247,13 @@ func _soffit(p: Vector3, pts: PackedVector2Array, k: Color) -> void:
 	for i in range(1, pts.size() - 1):
 		ix.append(i0); ix.append(i0 + i); ix.append(i0 + i + 1)
 	if shade: _keep(x0)
+
+
+## Wide enough to stand on.
+static func _broad(pts: PackedVector2Array, k := 1.0) -> bool:
+	var a := pts[0]; var b := pts[0]
+	for q in pts: a = a.min(q); b = b.max(q)
+	return minf(b.x - a.x, b.y - a.y) * k >= 3.0
 
 
 ## A solid that fits round some outlines, each [points, height]: what you bump into is what you see.
@@ -291,6 +299,8 @@ func lathe(p: Vector3, pts: PackedVector2Array, rings: Array, k: Color, style :=
 			if nn.length() < .0001: nn = (pb - qa).cross(qb - qa)
 			quad(pa, pb, qb, qa, nn.normalized(), w, Vector2(j * 40.0 * CELL[maxi(style, 0)].x, _up(float(r0[0]) - float(rings[0][0]), tall, 0, style)), Vector2(j * 40.0 * CELL[maxi(style, 0)].x + l, _up(float(r1[0]) - float(rings[0][0]), tall, 0, style)), Vector2(style, seed_))
 	if p.y + float(rings[0][0]) > HEAD and float(rings[0][1]) > .02: _soffit(p + Vector3(0, rings[0][0], 0), _scaled(pts, rings[0][1], rings[0][2]), k)
+	if tall < 30.0 and p.y + float(rings[0][0]) > ROOFS:      # crowns and domes: a landing, not a hologram
+		for i in rings.size() - 1: if _broad(pts, maxf(rings[i][1], rings[i + 1][1])) and float(rings[i + 1][0]) > float(rings[i][0]) + .05: hull(p, [[_scaled(pts, rings[i][1], rings[i][2]), rings[i][0]], [_scaled(pts, rings[i + 1][1], rings[i + 1][2]), rings[i + 1][0]]])
 	var top: Array = rings[-1]
 	if top[1] > .02:
 		var i0 := v.size(); var x0 := ix.size(); var rk := roof if roof.a > 0.0 else k
@@ -319,6 +329,7 @@ static func chamfer(w: float, d: float, cut: float) -> PackedVector2Array:
 ## Gable roof along x (or z) sitting on a rectangle.
 func gable(p: Vector3, s: Vector3, k: Color, wall: Color, along_x := true) -> void:
 	var hx := s.x * .5; var hz := s.z * .5
+	if p.y > ROOFS * .5 and minf(hx, hz) >= 1.5: solids.append([Transform3D(Basis(), p), PackedVector3Array([Vector3(-hx, 0, hz), Vector3(hx, 0, hz), Vector3(hx, 0, -hz), Vector3(-hx, 0, -hz)] + ([Vector3(-hx, s.y, 0), Vector3(hx, s.y, 0)] if along_x else [Vector3(0, s.y, hz), Vector3(0, s.y, -hz)]))])
 	if p.y > HEAD: _soffit(p, PackedVector2Array([Vector2(-hx, hz), Vector2(hx, hz), Vector2(hx, -hz), Vector2(-hx, -hz)]), k)
 	if along_x:
 		var a := p + Vector3(-hx, s.y, 0); var b := p + Vector3(hx, s.y, 0)

@@ -21,7 +21,7 @@ func _panel(d: Dictionary) -> Control:
 	else: st.shot(Vector3(0, 1.4, -4.2), Vector3(0, 1.12, 0), 34)
 	for a: Array in d.cast:
 		var who: Dictionary = a[0]; var s := Game.s; var parts: Array; var b := "cm"
-		if who.has("hero"): b = Game.body_id(true); parts = Parts.hero(s.look, Rules.suits().suits[s.suit], true)
+		if who.has("hero"): b = Game.body_id(true); parts = Parts.hero(s.look, Game.suit_of(s.suit), true)
 		elif who.has("me"): b = Game.body_id(false); parts = Parts.civilian(s.look)
 		else: b = who.body; parts = Parts.civilian(who.look)
 		st.add_actor(b, parts, a[1], a[2], a[3], a[4])

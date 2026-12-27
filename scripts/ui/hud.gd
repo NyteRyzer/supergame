@@ -12,6 +12,7 @@ var toasts: Array = []        # [text, tone, age]
 var pays: Array = []          # [amount, why, age]
 var radio := {}               # the current scanner call
 var cover := {}               # result card
+var prizes: Array = []        # medals and challenges waiting to be shown: [title, words, medal, age]
 var banner := ""              # district or chapter caption
 var banner_t := 9.0
 var prompt := ""              # what the use button does here
@@ -97,6 +98,10 @@ func close(c: Control) -> void:
 	if not modal and Game.playing: Game.grab_mouse()
 
 
+## A medal or a finished challenge. They queue, so each gets its moment.
+func award(title: String, words: String, medal := false) -> void: prizes.append([title, words, medal, 0.0]); Sfx.play("level")
+
+
 func fade_through(mid: Callable, words := "") -> void:
 	var tw := create_tween(); tw.tween_property(fade, "color:a", 1.0, .28); await tw.finished
 	if words != "": banner = words; banner_t = 0.0
@@ -113,6 +118,7 @@ func _process(dt: float) -> void:
 	for a: Array in pays: a[2] += dt
 	pays = pays.filter(func(a: Array) -> bool: return a[2] < 3.6)
 	cool -= dt; banner_t += dt; hint_t -= dt
+	if not prizes.is_empty() and (prizes[0][3] > 0.0 or (hint_t <= 0.0 and banner_t > 3.4 and cover.is_empty())): prizes[0][3] += dt; if prizes[0][3] > 4.2: prizes.pop_front()
 	if not radio.is_empty():
 		radio.t += dt
 		if radio.t > 9.0: radio = {}
@@ -214,7 +220,7 @@ class Board extends Control:
 		if hud.banner_t < 3.4 and hud.banner != "":
 			var k := clampf(hud.banner_t * 5.0, 0, 1) * clampf((3.4 - hud.banner_t) * 4.0, 0, 1)
 			Ink.text(self, Vector2(w * .5, hh * (.27 if hud.hint_t <= 0.0 else .38)), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
-		_style(w, hh)
+		_style(w, hh); _prize(w)
 		if h.suited and not h.busy() and (h.beam != "" or h.held or h.mode == Hero.FLY):
 			var c := size * .5; draw_arc(c, 9, 0, TAU, 20, Ink.LINE, 5, true); draw_arc(c, 9, 0, TAU, 20, Color("fffaf0"), 2, true)
 
@@ -295,6 +301,19 @@ class Board extends Control:
 			var q: Array = list[list.size() - 1 - i]; var kw := maxf(Ink.width(q[0], 20) + 14, 30.0); var tw := Ink.width(q[1], 21); var x := w * .5 - (kw + 10 + tw) * .5
 			Ink.key(self, Vector2(x, y), q[0]); Ink.text(self, Vector2(x + kw + 10, y), q[1], 21, Color("fffaf0"), false, 10, Ink.LINE); y -= 36
 
+	## A ribbon for a medal or a challenge, dropping in from the top.
+	func _prize(w: float) -> void:
+		if hud.prizes.is_empty(): return
+		var a: Array = hud.prizes[0]; var k := clampf(a[3] * 5.0, 0, 1) * clampf((4.2 - a[3]) * 5.0, 0, 1); var pop := k + sin(k * PI) * .12; var busy: bool = Game.director.now != null and Game.director.tracking
+		var tw := maxf(Ink.width(a[0], 28, true), Ink.width(a[1], 17)) + 104.0; var x := w * .5 - tw * .5; var y := (140.0 if busy else 20.0) - (1.0 - pop) * 190.0
+		Ink.panel(self, Rect2(x + 26, y, tw - 26, 66), Ink.SUN if a[2] else Ink.PAPER, 0, 4, 6); Ink.text(self, Vector2(x + 86, y + 31), a[0], 28, Ink.RED, true); Ink.text(self, Vector2(x + 86, y + 55), a[1], 17)
+		var c := Vector2(x + 38, y + 34)
+		if a[2]:
+			for s: float in [-1.0, 1.0]: draw_colored_polygon(PackedVector2Array([c + Vector2(s * 4, 12), c + Vector2(s * 24, 12), c + Vector2(s * 26, 50), c + Vector2(s * 15, 42), c + Vector2(s * 5, 50)]), Ink.LINE); draw_colored_polygon(PackedVector2Array([c + Vector2(s * 8, 12), c + Vector2(s * 20, 12), c + Vector2(s * 21, 43), c + Vector2(s * 15, 37), c + Vector2(s * 9, 43)]), Ink.RED if s < 0 else Ink.TEAL)
+		Ink.burst(self, c, 37, Ink.LINE, 14, _t * .3); Ink.burst(self, c, 31, Color("ffb52e") if a[2] else Color("8fdbe0"), 14, _t * .3)
+		if a[2]: draw_circle(c, 17, Color("fff3c0")); Ink.burst(self, c, 13, Ink.RED, 5, -PI * .5)
+		else: draw_polyline(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-3, 10), c + Vector2(13, -10)]), Ink.LINE, 7.0)
+
 	func _incident(w: float) -> void:
 		var i := Game.director.now if Game.director else null
 		if i == null or not Game.director.tracking: return
@@ -313,6 +332,8 @@ class Board extends Control:
 		if i and Game.director.tracking and not h.indoors:
 			for p: Vector3 in i.marks(): list.append([p, "!", Ink.RED])
 		if hud.goal.has("pos") and not h.indoors: list.append([hud.goal.pos, "*", Ink.SUN])
+		var small: Variant = Game.places.fav.mark() if Game.places and not h.indoors else null
+		if small != null: list.append([small, "?", Color("8fdbe0")])
 		for q: Array in list:
 			var p: Vector3 = q[0]; var d := h.global_position.distance_to(p); var v := cam.global_transform.affine_inverse() * p
 			var s := cam.unproject_position(p) - global_position; var c := size * .5; var off := v.z > -.5 or not Rect2(Vector2(60, 60), size - Vector2(120, 170)).has_point(s)
@@ -331,6 +352,7 @@ class Board extends Control:
 		var reach := Game.stat("sight", "reach")
 		var list := []
 		for f in Foe.all: if not f.down: list.append([f.center(), f.reach, Color("ff7a4a")])
+		for q: Array in Game.places.fav._pages: if q[2] != null: list.append([q[2].global_position, .8, Ink.SUN])
 		for p in Game.crowd.people: if p.visible: list.append([p.global_position + Vector3(0, 1.0, 0), .45, Color("ffe07a") if not p.free else Color("cfeef6")])
 		for q: Array in list:
 			var d := cam.global_position.distance_to(q[0])
@@ -400,6 +422,9 @@ class MiniMap extends Control:
 			var q: Vector3 = Plan.SIGHTS[n]; if not n in Game.s.cards and Vector2(q.x - p.x, q.z - p.z).length() < R * 1.3: _dot(to.call(q), Color("8fdbe0"), 6)
 		if Game.director and Game.director.now and Game.director.tracking: _edge(to.call(Game.director.now.pos), Ink.RED)
 		if hud.goal.has("pos"): _edge(to.call(hud.goal.pos), Ink.SUN)
+		for q: Array in Favours.CARTS: if Vector2(q[0].x - p.x, q[0].z - p.z).length() < R * 1.3: _dot(to.call(q[0]), Color("f2703a"), 5)
+		var small: Variant = Game.places.fav.mark() if Game.places and not h.indoors else null
+		if small != null: _edge(to.call(small), Color("8fdbe0"))
 		var a := h.yaw - yaw; var f := Vector2(0, -1).rotated(-a)
 		draw_colored_polygon(PackedVector2Array([c + f * 13, c + f.rotated(2.4) * 11, c - f * 3, c + f.rotated(-2.4) * 11]), Ink.LINE); draw_colored_polygon(PackedVector2Array([c + f * 9, c + f.rotated(2.4) * 7, c - f * 2, c + f.rotated(-2.4) * 7]), Ink.ORANGE)
 		var nn: Vector2 = c + Vector2(0, -1).rotated(yaw) * (size.x * .5 - 14); Ink.text(self, nn + Vector2(0, 6), "N", 17, Color("fffaf0"), true, 7, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)

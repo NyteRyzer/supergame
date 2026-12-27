@@ -6,6 +6,7 @@ var vp: SubViewport
 var cam: Camera3D
 var rigs: Array[Rig] = []
 var poses: Array = []
+var capes: Array[Cape] = []
 var turn := 0.0
 var auto := .0
 var frozen := false
@@ -27,7 +28,14 @@ func shot(at: Vector3, to: Vector3, fov := 32.0) -> void:
 
 func clear() -> void:
 	for r in rigs: r.queue_free()
-	rigs.clear(); poses.clear()
+	for c in capes: c.queue_free()
+	rigs.clear(); poses.clear(); capes.clear()
+
+
+## Hangs a suit's cape on an actor.
+func add_cape(r: Rig, suit: Dictionary) -> void:
+	if suit.get("cape", "none") == "none": return
+	var c := Cape.new(); vp.add_child(c); c.process_mode = Node.PROCESS_MODE_DISABLED; c.setup(r, suit); capes.append(c)
 
 
 ## parts from Parts.civilian or Parts.hero; pose names a function in Poses, or "clip:Name".
@@ -69,3 +77,4 @@ func _process(dt: float) -> void:
 			"arms": r.clip("Idle_FoldArms_Loop", _t)
 			_: Poses.idle(r, _t)
 		r.commit(dt, 99.0 if _t < .2 else 12.0)
+	for c in capes: c.step(dt, Vector3.ZERO)

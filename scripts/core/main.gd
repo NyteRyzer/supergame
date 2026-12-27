@@ -42,7 +42,7 @@ func begin(fresh: bool) -> void:
 	hero.rotation.y = hero.yaw
 	if fresh: eye.yaw = hero.yaw; eye.pitch = -.12
 	Game.hud.cool = .8        # the key that turned the last page is not a jump
-	eye.snap(); Game.save(); Sfx.music("day"); Coach.reset()
+	world.air.settle(); eye.snap(); Game.save(); Sfx.music("day"); Coach.reset()
 	Game.grab_mouse()
 
 
@@ -69,7 +69,7 @@ func assemble(progress: Callable) -> void:
 func _process(dt: float) -> void:
 	if world and hero and not hero.indoors: world.set_hour(Game.s.hour if Game.playing else 17.6)
 	if not Game.playing or Game.hud == null: return
-	_pace(dt); Coach.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
+	_pace(dt); Coach.step(dt); Daily.step(dt); Medals.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
 	if _save_t < 0.0: _save_t = 60.0; Game.save()
 	if Game.s.way.has("x") and not hero.indoors and Vector2(Game.s.way.x - hero.global_position.x, Game.s.way.z - hero.global_position.z).length() < 14.0: Game.s.way = {}; Sfx.play("card")
 	var has := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED

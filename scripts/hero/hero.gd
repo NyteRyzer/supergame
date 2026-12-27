@@ -82,6 +82,8 @@ var _load_warn := 0.0
 var slip := Vector3.ZERO      # from where the hero really is to where the body is drawn, between two physics steps
 var _from := Vector3.ZERO
 var _cur := Vector3.ZERO
+var _perch_t := 0.0
+var _km := 0.0                # metres flown since the last whole kilometre
 var auto := {}               # flying itself somewhere: {name, pos, call}
 var _lift := 0.0             # extra height the autopilot has taken to clear what is ahead
 var _whirl := 0.0            # seconds of spinning left
@@ -115,7 +117,7 @@ func _ready() -> void:
 ## Rebuilds the body to match what is being worn.
 func dress(p_look: Dictionary, body: String, suit: String, p_suited: bool, p_masked: bool) -> void:
 	look = p_look; suit_id = suit; suited = p_suited; masked = p_masked
-	var st: Dictionary = Rules.suits().suits[suit]
+	var st := Rules.dyed(suit, p_look)
 	if suited:
 		rig.setup("h" + body, Parts.hero(look, st, masked)); rig.fist = .8
 		cape.visible = st.get("cape", "none") != "none"
@@ -455,7 +457,7 @@ func _climb(dt: float, mv: Vector2, going: bool) -> bool:
 var _look_t := 0.0
 func _look_down(dt: float, moving: bool) -> void:
 	_calm = 0.0 if moving or mode != WALK or act != "" or blocking or beam != "" or held or carrying or gripped else _calm + dt; _look_t -= dt
-	if _calm < .45: _edge = false; return
+	if _calm < .45: _edge = false; _perch_t = 0.0; return
 	if _look_t > 0.0: return
 	_look_t = .3; _edge = false
 	if indoors or global_position.y - Plan.ground(global_position.x, global_position.z) < 8.0: return
@@ -504,7 +506,8 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	else: boost_k = move_toward(boost_k, 0.0, dt * 1.6)
 	top = lerpf(top, h.boost * mul, boost_k)
 	if boost_k > .3: dir = (f + right * mv.x * .35).normalized()
-	power("flight", true)
+	power("flight", true); _km += velocity.length() * dt
+	if _km > 1000.0: _km -= 1000.0; if local: Game.bump("km")
 	if _dodge > 0.0: velocity = velocity.move_toward(_dodge_dir * 46.0, 700.0 * dt)
 	elif boost_k > .1: velocity = steer(velocity, dir, 2.6, dt).move_toward(dir * top, 260.0 * dt)
 	elif dir.length() < .1: velocity = toward(velocity, Vector3.ZERO, 12.0, 2.7, dt)
@@ -878,11 +881,12 @@ func blueprint() -> void:
 func _look_for_grab() -> Dictionary:
 	if indoors or mode == KO: return {}
 	if held: return {"do": "down", "label": "Set it down"}
-	if carrying: return {"do": "release", "label": "Set them down"}
+	if carrying: return {"do": "release", "label": "Set the cat down" if carrying is Critter else "Set them down"}
 	if gripped: return {"do": "drop", "label": "Let go"}
 	var p := global_position; var f := fwd()
 	if Game.director:
 		var d: Dictionary = Game.director.grab_point(p)
+		if d.is_empty() and local and Game.places: d = Game.places.fav.grab_point(p)
 		if not d.is_empty(): return d
 	var foe := Foe.best(p, f, 2.6)
 	if foe and foe.can_grip(): return {"do": "collar", "node": foe, "label": "Grab by the collar"}
@@ -909,6 +913,7 @@ func grab() -> void:
 		"drop": gripped.let_go(Vector3.ZERO); gripped = null
 		"collar": gripped = t.node; gripped.collar(self); power("strength"); Sfx.play("grab")
 		"brace", "person": Game.director.grabbed(t)
+		"favour": Game.places.fav.grabbed()
 		"again": _take_up(t.node)
 		"car":
 			if not _strong_enough(t.node.kind): return
@@ -970,6 +975,9 @@ func _swing_hit() -> void:
 		_landed(e.center(), true, true)
 	if Game.traffic: Game.traffic.gust(chest(), fwd(), 5.0, 1.0)
 	if n == 0: Sfx.play("swish")
+
+
+func _perched(dt: float) -> void: _perch_t += dt; if _perch_t >= .8 and _perch_t - dt < .8 and local: Game.bump("perches")
 
 
 func carry(p: Node3D) -> void:
@@ -1050,7 +1058,7 @@ func revive() -> void:
 # ------------------------------------------------------------------ clothes
 func change() -> void:
 	if act != "" or mode == KO or indoors or not ready_for("suit", 1.0): return
-	Sfx.play("change"); var c := Color(Rules.suits().suits[Game.s.suit].main)
+	Sfx.play("change"); var c := Color(Game.suit_of(Game.s.suit).main)
 	var cs := colours(); var at := chest() - Vector3(0, .3, 0)
 	Game.fx.ring(global_position + Vector3(0, .2, 0), 3.2, c.lightened(.3));
 	Game.fx.facing(Fx.DOTS, at, 3.4, [cs[1]], .6, true, -.8); Game.fx.facing(Fx.LINES, at, 4.6, ["fffaf0", cs[1]], .5, true, -.8); Game.fx.facing(Fx.STAR, at, 2.7, [cs[0], cs[1], "fffaf0"], .42, false, .9); Game.fx.glints(at, 9, 1.1, [cs[1], cs[1], "fffaf0"], .42)
@@ -1071,7 +1079,7 @@ func toggle_mask() -> void:
 # ------------------------------------------------------------------ looks
 ## Your suit's colours, for anything drawn in your honour. Outer, middle.
 func colours() -> Array:
-	var su: Dictionary = Rules.suits().suits[suit_id] if suited else {}
+	var su: Dictionary = Rules.dyed(suit_id, look) if suited else {}
 	return [su.get("main", "2b2440"), su.get("capec", su.get("accent", "ffd23f"))]
 
 
@@ -1152,6 +1160,7 @@ func _hold(dt: float) -> void:
 		else: gripped.global_position = rig.bone_global(Rig.HAND_R).origin - Vector3(0, 1.42, 0) + fwd() * .12; gripped.rotation.y = yaw + PI
 	if carrying:
 		if not is_instance_valid(carrying): carrying = null
+		elif carrying is Critter: carrying.global_transform = Transform3D(tilt.global_basis * Basis(Vector3.UP, PI * .5) * Basis(Vector3.FORWARD, .25), rig.bone_global(Rig.SPINE2).origin + tilt.global_basis * Vector3(.02, -.16, -.40)).scaled_local(Vector3.ONE * 1.25)
 		else: carrying.global_transform = Transform3D(tilt.global_basis * Basis(Vector3.UP, PI * .5), rig.bone_global(Rig.SPINE2).origin + tilt.global_basis * Vector3(.10, -.78, -.42))
 
 
@@ -1183,7 +1192,7 @@ func _pose(dt: float) -> void:
 				# one stride that grows from a stroll to a blur, longer steps first and only then quicker ones
 				_u = lerpf(_u, smoothstep(2.2, 5.4, flat) + smoothstep(9.0, 26.0, flat), 1.0 - exp(-12.0 * dt)); _gait += dt * minf(flat * TAU / lerpf(1.62, 3.5, minf(_u, 1.0)), 21.0)
 				Poses.gait(rig, _gait, _u, clampf(flat / 2.0, .35, 1)); rate = 31.0
-			elif _edge and suited and not fight and emote == "": Poses.perch(rig, _t); rate = 9.0
+			elif _edge and suited and not fight and emote == "": Poses.perch(rig, _t); rate = 9.0; _perched(dt)
 			elif blocking: Poses.block(rig, _t)
 			elif fight: Poses.guard(rig, _t); face = "angry"
 			elif emote != "": _emote()

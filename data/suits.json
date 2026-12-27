@@ -10,10 +10,13 @@
   "night_shift",
   "rush_hour",
   "brownstone",
+  "home_team",
   "skylight",
   "greenhouse",
+  "stormfront",
   "neon_noodle",
   "first_edition",
+  "aurora",
   "penthouse",
   "monument",
   "city_key"
@@ -257,6 +260,77 @@
    "maskc": "f2c14a",
    "collar": true,
    "buckle": "f2c14a"
+  },
+  "home_team": {
+   "name": "Home Team",
+   "price": 650,
+   "blurb": "Tamarack Ravens black and gold. Half the town will ask who made the varsity.",
+   "main": "24222e",
+   "second": "f2b63a",
+   "accent": "f3eee0",
+   "panels": [
+    "p_yoke",
+    "p_side"
+   ],
+   "cape": "mantle",
+   "capec": "f2b63a",
+   "mask": [
+    "m_visor"
+   ],
+   "maskc": "f3eee0",
+   "boot": "f2b63a",
+   "glove": "f2b63a",
+   "buckle": "f3eee0"
+  },
+  "stormfront": {
+   "name": "Stormfront",
+   "price": 950,
+   "blurb": "Slate blue with a bolt across it. Made for bad weather and worse company.",
+   "main": "3a4f74",
+   "second": "ffe14a",
+   "accent": "1f2a44",
+   "panels": [
+    "p_slash"
+   ],
+   "glow": [
+    "second"
+   ],
+   "emblem": false,
+   "cape": "split",
+   "capec": "1f2a44",
+   "capein": "ffe14a",
+   "mask": [
+    "m_cowl",
+    "m_fins"
+   ],
+   "maskc": "1f2a44",
+   "buckle": "ffe14a"
+  },
+  "aurora": {
+   "name": "Aurora",
+   "price": 1700,
+   "blurb": "Midnight teal with northern lights sewn in. It hums a little after dark.",
+   "main": "12323f",
+   "second": "6ff2b0",
+   "accent": "8f6bff",
+   "panels": [
+    "p_chevron",
+    "p_windows"
+   ],
+   "glow": [
+    "second",
+    "accent"
+   ],
+   "emblem": false,
+   "cape": "stepped",
+   "capec": "8f6bff",
+   "capein": "6ff2b0",
+   "mask": [
+    "m_visor"
+   ],
+   "maskc": "6ff2b0",
+   "collar": true,
+   "collarc": "8f6bff"
   }
  }
 }

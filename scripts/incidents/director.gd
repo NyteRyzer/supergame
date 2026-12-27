@@ -86,7 +86,7 @@ func settle(i: Incident, ok: bool) -> void:
 		cash = int(Rules.bounty(i.kind, grade, Game.s.path) * Game.hard("pay")); xp = int(Rules.bal().incidents[i.kind].xp * (.6 + .5 * grade))
 		if Game.hero.suited or Game.hero.masked: Game.s.rep += int(4 + grade * 6)
 		else: cash = int(cash * .5)
-		Game.s.saves += 1; Game.pay(cash, i.title() + (" stopped" if i is Crooks or i is Chase else ": everyone safe")); Game.gain("hero", xp)
+		Favours.famous(25 + int(grade * 35.0)); Game.s.saves += 1; Game.pay(cash, i.title() + (" stopped" if i is Crooks or i is Chase else ": everyone safe")); Game.gain("hero", xp)
 		Game.crowd.wow(Game.hero.global_position, 60.0); Sfx.play("win"); Game.story(i.kind, i.saved, grade, Plan.corner(i.pos))
 	elif there: Game.s.rep = maxi(Game.s.rep - 2, 0); Sfx.play("lose")
 	i.wrap()
@@ -101,6 +101,7 @@ func settle(i: Incident, ok: bool) -> void:
 func grab_point(p: Vector3) -> Dictionary: return now.grab_point(p) if now else {}
 func grabbed(t: Dictionary) -> void: if now: now.grabbed(t)
 func delivered(w: Node3D, p: Vector3) -> void:
+	if w is Critter: return
 	if now: now.delivered(w, p)
 	else: (w as Person).free = true
 func gust(o: Vector3, f: Vector3, r: float) -> void: if now: now.gust(o, f, r)

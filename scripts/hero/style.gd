@@ -24,6 +24,7 @@ static func bonus(hits: int) -> int: return 0 if hits < 5 else mini(int(roundf(h
 func hit(times := 1) -> void:
 	var was := rank_of(n); n += times; t = HOLD; var now := rank_of(n)
 	if over <= 0.0: _to_over += times
+	if was < 2 and now >= 2: Game.bump("spectacular")
 	if now > was:
 		Sfx.play("level" if now > 1 else "tick"); if n > int(Game.s.log.get("best_run", 0)): Game.s.log["best_run"] = n
 	if _to_over >= ODDS and over <= 0.0: overdrive()

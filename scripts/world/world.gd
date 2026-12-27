@@ -30,7 +30,7 @@ var air: Weather
 
 
 func build(progress: Callable) -> void:
-	_light(); air = Weather.new(); add_child(air)
+	_light(); air = Weather.new(); add_child(air); add_child(SkySignal.new())
 	Plan.build_heights()
 	_land()
 	await progress.call(.08)

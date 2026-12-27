@@ -98,6 +98,12 @@ func _ready() -> void:
 			"foe": Foe.spawn(main, w[1], Vector3(float(w[2]), Plan.ground(float(w[2]), float(w[3])), float(w[3])), float(w[4]) if w.size() > 4 else 0.0)
 			"sky": Weather.force = w[1]; Game.world.air.settle(); Game.world.air._bolt = 99.0
 			"hour": Game.s.hour = float(w[1])
+			"pal": Sidekick.summon()
+			"race":
+				var line_ := []; var pts: Array = Races.RUNS[int(w[1])].pts; var last := h.global_position
+				for q: Array in pts: var to := Races._pt(q); var steps := int(last.distance_to(to) / 4.0) + 1; for k in steps: var v := last.lerp(to, float(k) / steps); line_.append_array([v.x, v.y, v.z]); if k == steps - 1: last = to
+				Game.s.ghosts[w[1]] = line_; if Game.hud == null: var hd2 := Hud.new(); main.add_child(hd2); main.move_child(hd2, 0)
+				Game.places.races.start(int(w[1])); await get_tree().process_frame; Game.hud.screens.back().close(0)
 			"do":
 				var e := Expression.new(); e.parse(line.substr(line.find("do ") + 3), ["h", "g", "m"]); print(line, " -> ", e.execute([h, Game, main], h))
 			"shot":

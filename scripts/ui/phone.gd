@@ -2,7 +2,7 @@ class_name Phone
 extends Screen
 ## The phone: scanner, map, work, powers, suits, homes, city feed, texts, sky runs, records, camera, radio, shared city, settings.
 
-const APPS := [["scanner", "Scanner", "3a6fb0"], ["map", "Map", "8fc06a"], ["work", "Work", "e0a03a"], ["powers", "Powers", "f2703a"], ["suits", "Suits", "2f8f8a"], ["homes", "Homes", "f0a8b0"], ["feed", "Chatter", "8fdbe0"], ["mail", "Texts", "d9483b"], ["runs", "Sky runs", "7a68c0"], ["records", "Records", "3a7ca5"], ["camera", "Camera", "ffd23f"], ["radio", "Radio", "b6e04a"], ["together", "Together", "c23b5a"], ["settings", "Settings", "b9aebc"]]
+const APPS := [["scanner", "Scanner", "3a6fb0"], ["map", "Map", "8fc06a"], ["work", "Work", "e0a03a"], ["powers", "Powers", "f2703a"], ["suits", "Suits", "2f8f8a"], ["homes", "Homes", "f0a8b0"], ["feed", "Chatter", "8fdbe0"], ["mail", "Texts", "d9483b"], ["runs", "Sky runs", "7a68c0"], ["today", "Today", "f27ab0"], ["medals", "Medals", "ffb52e"], ["records", "Records", "3a7ca5"], ["camera", "Camera", "ffd23f"], ["radio", "Radio", "b6e04a"], ["together", "Together", "c23b5a"], ["settings", "Settings", "b9aebc"]]
 var app := ""
 var sc: ScrollContainer
 var page: VBoxContainer
@@ -65,10 +65,33 @@ func _home() -> void:
 	for a: Array in APPS:
 		var n := 0
 		if a[0] == "scanner" and Game.director.now: n = 1
+		if a[0] == "today": for q: Array in Daily.today(): n += 0 if q[4] else 1
 		if a[0] == "mail": for m: Dictionary in Game.s.mail: n += 1 if m.new else 0
 		if a[0] == "feed": for m: Dictionary in Game.s.msgs: n += 1 if m.new else 0
 		g.add_child(AppIcon.make(a[0], a[1], a[2], show_app.bind(a[0]), n))
+	note(Weather.forecast() + ".", Ink.TEAL, false, 17); _magpie()
 	if Story.ready(): line(Story.NAMES[Game.s.chapter], Story.teaser(), "Go", _chapter, Game.director.now == null and not Game.hero.indoors, Color("ffd8c0"))
+
+
+## The kid who wants to help.
+func _magpie() -> void:
+	var w := Sidekick.wait_left(); var here := is_instance_valid(Sidekick.here)
+	if Game.s.saves < Sidekick.UNLOCK: line("Someone is watching you", "A kid in a home-made mask keeps turning up in the news photos. Answer %d calls and they might say hello." % Sidekick.UNLOCK); return
+	line("Magpie", "Right behind you." if here else "At chess club for another %d:%02d." % [w / 60, w % 60] if w > 0 else "Your sidekick. Fights beside you for a minute and a half.", "Call in", func() -> void: close(); Sidekick.summon(), not here and w == 0 and Game.hero.suited and not Game.hero.indoors and not (Net.online() and not multiplayer.is_server()))
+
+
+func _today() -> void:
+	note("Three challenges, new every midnight. Finish all three for another %s." % Ink.money(Daily.BONUS))
+	for q: Array in Daily.today(): line(q[0], "Done. %s paid." % Ink.money(q[3]) if q[4] else "%d of %d. Pays %s." % [q[1], q[2], Ink.money(q[3])], "", Callable(), true, Color("d6efb4") if q[4] else Ink.PAPER)
+	note("WEATHER", Ink.TEAL, true, 22); note(Weather.forecast() + ".")
+	note("SMALL FAVOURS", Ink.TEAL, true, 22); note("Between calls, watch for a blue question mark: lost cats, loose balloons, people with pens. Food carts are the orange dots on the little map, open 7 to 11.")
+	var h := Game.places.fav.page_hint(); note("LOST COMIC PAGES", Ink.TEAL, true, 22); note("%d of %d found. %s" % [Game.s.pages.size(), Favours.PAGES, h if h != "" else "The whole issue, back together."])
+
+
+func _medals() -> void:
+	note("%d of %d. Each one pays once." % [Game.s.medals.size(), Medals.LIST.size()], Ink.TEAL)
+	for i in Medals.LIST.size():
+		var m: Array = Medals.LIST[i]; var got := Medals.has(i); line(m[0], "%s. %s" % [m[1], "Paid " + Ink.money(m[4]) if got else "%d of %d, pays %s" % [mini(Daily.count(m[2]), m[3]), m[3], Ink.money(m[4])]], "", Callable(), true, Color("ffe08a") if got else Ink.PAPER)
 
 
 func _chapter() -> void: close(); Story.begin()
@@ -160,7 +183,7 @@ func _runs() -> void:
 
 func _records() -> void:
 	var s := Game.s; var hx := Rules.level_of(s.hero_xp); var cx := Rules.level_of(s.civ_xp); var p := HBoxContainer.new(); page.add_child(p); p.add_child(Ink.label("Hero level %d\n%d of %d XP" % hx, 19, true, Ink.RED)); var g := Control.new(); g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; p.add_child(g); p.add_child(Ink.label("Civilian level %d\n%d of %d XP" % cx, 19, true, Ink.TEAL))
-	for q: Array in [["Rescues", s.saves], ["Reputation", s.rep], ["Fines paid", Ink.money(s.fines)], ["Postcards", "%d of %d" % [s.cards.size(), Plan.SIGHTS.size()]], ["Days in Metro City", s.day], ["Knockouts", int(s.log.get("kos", 0))]]: line(q[0], str(q[1]))
+	for q: Array in [["Rescues", s.saves], ["Reputation", s.rep], ["Followers", "%d, buying %s of T-shirts a day" % [s.fans, Ink.money(Favours.merch())]], ["Comic pages", "%d of %d" % [s.pages.size(), Favours.PAGES]], ["Fines paid", Ink.money(s.fines)], ["Postcards", "%d of %d" % [s.cards.size(), Plan.SIGHTS.size()]], ["Days in Metro City", s.day], ["Knockouts", int(s.log.get("kos", 0))]]: line(q[0], str(q[1]))
 	var left := Plan.SIGHTS.keys().filter(func(n: String) -> bool: return not n in s.cards)
 	if not left.is_empty(): note("Still to find: " + ", ".join(left.slice(0, 4)) + ("..." if left.size() > 4 else ""))
 

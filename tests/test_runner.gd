@@ -8,7 +8,7 @@ var bad := 0
 
 func _ready() -> void:
 	Game.quiet = true; var t0 := Time.get_ticks_msec()
-	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
+	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_small_things", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
 	print("- the city"); await _city()
 	print("- fines in the street"); await _street()
 	print("- fights that cannot get stuck"); await _fights()
@@ -151,6 +151,29 @@ func _controls() -> void:
 	for a in ["light", "heavy", "jump", "sink", "dodge", "cast", "next_power", "grab", "block", "fast", "use", "sight", "suit", "mask", "phone", "menu"]: ok("%s has a touch button" % a, used.has(a))
 
 
+## Medals, challenges, dyes, pages, fame, weather.
+func _small_things() -> void:
+	var code := ""
+	for d: String in ["core", "hero", "incidents", "life", "ui", "world"]: for f in DirAccess.get_files_at("res://scripts/" + d): if f.ends_with(".gd"): code += FileAccess.get_file_as_string("res://scripts/%s/%s" % [d, f])
+	var known := func(k: String) -> bool: return k in ["saves", "rep", "day", "fans", "money", "pages", "cards", "suits", "runs"] or code.contains("bump(\"%s\")" % k) or Rules.bal().incidents.has(k)
+	ok("thirty medals", Medals.LIST.size() == 30); var names := {}; var cash := 0
+	for m: Array in Medals.LIST: names[m[0]] = 1; cash += int(m[4]); ok("medal %s can be earned" % m[0], known.call(m[2]) and m[3] > 0)
+	ok("every medal has its own name", names.size() == 30); ok("medals pay $%d in all" % cash, cash > 3000 and cash < 6000)
+	for q: Array in Daily.POOL: ok("challenge '%s' can be finished" % q[1], known.call(q[0]))
+	var seen := {}
+	for day in range(1, 60): var a := Daily.pick(day); ok("three different challenges on day %d" % day, a.size() == 3 and a[0] != a[1] and a[1] != a[2] and a[0] != a[2] and a == Daily.pick(day)); for i: int in a: seen[i] = 1
+	ok("every challenge comes round", seen.size() == Daily.POOL.size())
+	var at := []; for i in Favours.PAGES: at.append(Favours.page_at(i))
+	for i in Favours.PAGES: var gap := INF; for j in Favours.PAGES: if i != j: gap = minf(gap, at[i].distance_to(at[j])); ok("page %d lies on its own, %d m from the next" % [i, gap], gap > 60.0 and at[i] == Favours.page_at(i))
+	for c: Array in Favours.CARTS: ok("%s are sold in the city" % c[1], Plan.in_city(c[0]))
+	var raw: Dictionary = Rules.suits().suits.keystone.duplicate(true); var red := Rules.dyed("keystone", {"dyes": {"keystone": {"main": "ff0000", "second": "nonsense"}}})
+	ok("a dye changes the suit", red.main == "ff0000"); ok("a bad colour is ignored", red.second == raw.second); ok("the suit in the shop is untouched", Rules.suits().suits.keystone == raw); ok("junk dyes are ignored", Rules.dyed("keystone", {"dyes": 4}) == raw and Rules.dyed("keystone", {"dyes": {"keystone": "x"}}) == raw)
+	var keep := Game.s; Game.s = Game.fresh(); Game.s.fans = 100; ok("shirts sell a little", Favours.merch() == 2); Game.s.fans = 9999999; ok("and never too much", Favours.merch() == 90)
+	Game.s.pages = [1, 2]; ok("pages are counted", Daily.count("pages") == 2); Daily.roll(); var one: Dictionary = Game.s.daily.duplicate(true); Daily.roll(); ok("challenges stay put all day", Game.s.daily == one); Game.s.day = 2; Daily.roll(); ok("and change overnight", Game.s.daily.day == 2); Game.s = keep
+	var kinds := {}; for day in range(1, 80): for part in 4: var k := Weather.on(day, part); kinds[k] = int(kinds.get(k, 0)) + 1; ok("weather repeats itself exactly", k == Weather.on(day, part))
+	ok("every kind of weather turns up: %s" % kinds, kinds.size() == Weather.KINDS.size()); ok("mostly fine", int(kinds.get("clear", 0)) + int(kinds.get("cloudy", 0)) > 150)
+
+
 ## A person who answers six or seven calls a day. How many days until there is nothing left to buy?
 func _economy() -> void:
 	var avg := 0.0; var w := 0.0
@@ -159,7 +182,8 @@ func _economy() -> void:
 	for path in ["star", "college", "hero"]:
 		var all := 0; for id: String in Rules.bal().powers: for t in range(int(Rules.bal().powers[id].start), Rules.bal().powers[id].cost.size()): all += Rules.power_price(id, t, path)
 		for id: String in Rules.suits().order: all += int(Rules.suits().suits[id].price)
-		var calls := 7 if path == "hero" else 6; var day: float = calls * avg * Rules.bal().paths[path].bounty * (.6 + .6 * .75) - Rules.rent("studio") - 55.0
+		for m: Array in Medals.LIST: if m[4] <= 150: all -= int(m[4])      # the easier medals come along the way
+		var calls := 7 if path == "hero" else 6; var day: float = calls * avg * Rules.bal().paths[path].bounty * (.6 + .6 * .75) - Rules.rent("studio") - 55.0 + 2 * 48.0 + 2 * 25.0      # two of the day's challenges and a couple of favours
 		if path == "star": day += Rules.shift_pay(.75, .8, 12)
 		if path == "college": day += Rules.stipend([.8])
 		days[path] = all / day; first[path] = Rules.power_price("heat", 0, path) / day; print("  %s: $%d a day, $%d to buy everything, %.1f days (%.1f hours)" % [path, day, all, days[path], days[path] * 800.0 / 3600.0])
@@ -192,6 +216,10 @@ func _city() -> void:
 	for t: Array in Names.TRADES.values():
 		for w in (t[2] as String).split("|"):
 			var one := Names.single(w); ok("%s is spelled right" % one, one == w or not (one.ends_with("che") or one.ends_with("sse") or one.ends_with("she") or (one.ends_with("ie") and one != "Smoothie")))
+	await get_tree().physics_frame; var sp := main.get_world_3d().direct_space_state; var ball := PhysicsShapeQueryParameters3D.new(); var sph := SphereShape3D.new(); sph.radius = 6.0; ball.shape = sph; ball.collision_mask = 1
+	for r: Dictionary in Races.RUNS:
+		for j in r.pts.size(): ball.transform.origin = Races._pt(r.pts[j]); ok("ring %d of %s hangs in clear air" % [j + 1, r.name], sp.intersect_shape(ball, 1).is_empty())
+	for i in Favours.PAGES: var up := Game.places.fav._perch(Favours.page_at(i)); ok("page %d is up high, at %d m" % [i, up.y], up.y > (4.5 if i < 18 else .5))
 	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", texts.size() > 2500); eq("fronts with nothing in them", empty, 0)
 	eq("no two shops share a sign", looks.size(), shops); eq("no two shops share a name", names.size(), shops); ok("every letter can be painted %s" % [lost], lost.is_empty())
 	# a street looks the same after you have been away
