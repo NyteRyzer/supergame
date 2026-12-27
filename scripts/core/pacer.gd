@@ -41,7 +41,7 @@ static func goal() -> float:
 ## How much of the screen's own sharpness to draw with.
 static func sharpness(q: int, high: float, phone: bool) -> float:
 	var most: float = ([600.0, 800.0, 1080.0] if phone else [900.0, 1440.0, 1e6])[q]
-	return clampf(minf([.62, .82, 1.0][q], most / maxf(high, 1.0)) * STEPS[at if Game.opts.get("dyn", true) else 0], .36, 1.0)
+	return clampf(minf([.62, .82, 1.0][q], most / maxf(high, 1.0)) * STEPS[at if Game.opts.get("dyn", true) else 0], clampf(400.0 / maxf(high, 1.0), .36, .62), 1.0)      # never so few lines that faces go
 
 
 static func step() -> void:

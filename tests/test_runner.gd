@@ -49,7 +49,7 @@ func _pace() -> void:
 	Game.opts.auto_q = false; d = _device(22, 8, 60); ok("a setting you chose yourself stays: %s" % d, d.q == 1)
 	Game.opts.dyn = false; d = _device(8, 34, 30); ok("and with softening off nothing changes: %s" % d, d.at == 0 and d.moves == 0)
 	for r: Array in [[60.0, 60, 60], [120.0, 60, 60], [90.0, 60, 90], [144.0, 60, 72], [165.0, 60, 55], [120.0, 30, 30], [90.0, 30, 30], [60.0, 0, 0], [0.0, 60, 60]]: eq("asked for %d on a %d Hz screen" % [r[1], r[0]], Pacer.rate(r[0], r[1]), r[2])
-	Game.opts = o; Pacer.reset(); ok("phones are not drawn sharper than a hand can see", Pacer.sharpness(1, 1440, true) < .6 and Pacer.sharpness(1, 1080, false) > .8)
+	Pacer.at = 4; Game.opts.dyn = true; ok("the softest picture can still be read", Pacer.sharpness(0, 720, false) * 720 > 390 and Pacer.sharpness(0, 1080, true) * 1080 > 380); Game.opts = o; Pacer.reset(); ok("phones are not drawn sharper than a hand can see", Pacer.sharpness(1, 1440, true) < .6 and Pacer.sharpness(1, 1080, false) > .8)
 
 
 # ------------------------------------------------------------------ rules
