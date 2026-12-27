@@ -24,7 +24,8 @@ func _ready() -> void:
 	Game.s = Game.fresh(); var m := await _open(); var t: Title = Game.hud.screens[0]
 	_press("New life"); await _secs(.4); check("a new life asks before replacing the old one", Game.hud.screens.size() == 2 and Game.hud.screens[1] is Screen.Ask); _press("Keep it"); await _secs(.4); check("keeping it goes back to the title", Game.hud.screens.size() == 1 and Game.hud.screens[0] == t)
 	_press("Continue"); await _secs(2.0); check("the game starts", Game.playing and not Game.hud.modal)
-	check("the same person", Game.s.name == "Robin" and Game.s.hero_name == "Tall Order" and Game.s.path == "college" and Game.s.home == "loft" and Game.s.chapter == 2); check("the same money and powers", Game.s.money == 777 and Game.s.powers.heat == 2 and Game.s.suit == "night_shift")
+	check("the same person", Game.s.name == "Robin" and Game.s.hero_name == "Tall Order" and Game.s.path == "college" and Game.s.home == "loft" and Game.s.chapter == 2); var owed := 0; for i: int in Game.s.medals: owed += int(Medals.LIST[i][4])      # an old save has some coming to it
+	check("the same money and powers", Game.s.money == 777 + owed and Game.s.powers.heat == 2 and Game.s.suit == "night_shift")
 	check("the same time", Game.s.day == 4 and absf(Game.s.hour - 15.5) < .3); check("standing somewhere sensible", m.hero.global_position.y > -1.0 and m.hero.global_position.y < 40.0 or m.hero.indoors)
 	Game.s.money = 900; Game.hud.open(Options.Pause.new()); await _secs(.3); _press("Save and quit"); await _secs(1.0); check("back on the title", not Game.playing and Game.hud.screens.size() == 1 and Game.hud.screens[0] is Title); check("the clock is not paused", not get_tree().paused)
 	Game.s = Game.fresh(); _press("Continue"); await _secs(1.5); check("and in again", Game.playing and Game.s.money == 900)

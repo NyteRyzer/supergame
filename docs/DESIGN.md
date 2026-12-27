@@ -57,15 +57,15 @@ pages point to what makes that kind of game stick. We use the lessons, not the c
 
 - **Metro City**: about 1.9 by 1.4 km of blocks on 88 m centres, split by the Halden River. Downtown,
   University Hill, Brownstone Row, Lantern Row, the Docks, Harborview and the parks each have their own
-  buildings. No two of the 72 towers share a shape, crown and colour, and names are never handed out twice.
+  buildings. No two of the 82 towers share a shape, crown and colour, and names are never handed out twice.
 - **Tamarack**: a small town 5.5 km west along Route 44, home of the Ravens, with Ma and Pa's farm.
 - Countryside, forest and coast in between. Sights around the map each give a postcard.
 
 ## Emergencies
 
-Mugging, bank robbery, getaway car, tower fire, runaway bus, falling scaffold, airliner going down and rogue
-machine. Harder ones wait until you have a few rescues. Three story fights (Dock Nineteen, Not My Town, The
-Wrecker) come from the Gantry storyline, with comic pages between them.
+Mugging, bank robbery, getaway car, tower fire, runaway bus, falling scaffold, airliner going down, rogue
+machine, meteor, ticking bomb, runaway train and jetpack gang. Harder ones wait until you have a few rescues. Three story fights (Dock Nineteen, Not My Town, The
+Wrecker) come from the Gantry storyline, with scenes filmed in the city between them.
 
 Calls arrive on the police scanner with a street corner, a distance, a timer and a pay estimate. Pay depends on
 people saved, time left and how battered you were.
@@ -79,8 +79,8 @@ people saved, time left and how battered you were.
 | Extra | Trust with the editor | A fifth off powers | More time for calls |
 
 Rent a day: Ma and Pa's $0 (but 5.5 km out), Fulton Arms $45, Cannery Loft $120, The Larkspur $350. Better homes
-mend suits cheaper. Powers cost about $12,500 in all and suits about $10,100. The test suite works out how long
-that takes from the same numbers the game uses: 18 to 25 game days, or four to five and a half hours, with
+mend suits cheaper. Powers cost about $12,900 in all and suits about $13,400. The test suite works out how long
+that takes from the same numbers the game uses: 17 to 24 game days, or four to five and a half hours, with
 something new affordable on day one. It fails if a change pushes that outside 8 to 28 days, or makes one path pay
 more than 1.6 times another.
 
@@ -88,7 +88,8 @@ more than 1.6 times another.
 
 Bought and upgraded on the phone. Flight, Strength, Toughness, Shockfront (clap) and Cornerstone (ground slam) from the
 start; Daybreak (heat beams), Cold Front (freezing breath), Blueprint (see through walls) and Party Line (hear
-trouble early) to learn. Strength decides what you can lift: lamps, trees and cars first, then vans, then buses.
+trouble early), Whirlwind and Sunflare to learn. A guard or a dodge at the last moment turns the blow around, and a
+long run of hits fills up to Overdrive. Strength decides what you can lift: lamps, trees and cars first, then vans, then buses.
 
 ## Phone
 
@@ -104,8 +105,9 @@ story fights; the vehicle and fire emergencies are single-player only.
 ## Devices
 
 One project for desktop and Android. Touch buttons can be moved, resized, faded and mirrored, stay clear of
-camera holes, and hide while a controller is in use. Graphics start at Medium on phones and step down by
-themselves if the frame rate stays under 28.
+camera holes, and hide while a controller is in use. Graphics start at Medium on phones. The picture
+softens and sharpens by itself to hold the frame rate, and the graphics setting drops only when that does not help.
+Shopfronts are drawn on a second processor core while you fly toward them.
 
 ## Names to settle before a public release
 

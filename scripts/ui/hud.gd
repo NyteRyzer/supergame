@@ -281,7 +281,9 @@ class Board extends Control:
 			"slam": draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -18), c + Vector2(7, -18), c + Vector2(7, 0), c + Vector2(15, 0), c + Vector2(0, 14), c + Vector2(-15, 0), c + Vector2(-7, 0)]), k); draw_line(c + Vector2(-18, 18), c + Vector2(18, 18), k, 4)
 			"heat": for s: float in [-6.0, 6.0]: draw_line(c + Vector2(-18, s), c + Vector2(18, s * 1.6), k, 5); draw_circle(c + Vector2(-16, s), 5, k)
 			"frost": for i in 3: var a := i * PI / 3; draw_line(c - Vector2(cos(a), sin(a)) * 18, c + Vector2(cos(a), sin(a)) * 18, k, 4)
-			"whirl": for i in 4: var ww := 18.0 - i * 4.2; draw_arc(c + Vector2(sin(i * 1.4) * 3.0, -14 + i * 9.0), ww, .25, PI + .5, 12, k, 4, true)
+			"whirl":
+				for i in 5: draw_set_transform(c + Vector2([0.0, 2.0, -1.0, 2.0, -1.0][i], -15 + i * 7.6), -.10, Vector2(1, .34)); draw_arc(Vector2.ZERO, 19.0 - i * 3.9, -.5, TAU - 1.3, 20, k, 5.5)
+				draw_set_transform(Vector2.ZERO)
 			"flare":
 				draw_circle(c, 8, k)
 				for i in 8: var a := i * TAU / 8; draw_line(c + Vector2.from_angle(a) * 12, c + Vector2.from_angle(a) * (20 if i % 2 == 0 else 17), k, 4)

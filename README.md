@@ -26,20 +26,34 @@
 - **Pick a path.** Report for the *Daily Star*, study at Metro University, or go full time and get paid for every rescue.
 - **Pay the rent.** Live free with Ma and Pa out in Tamarack, a long flight from the city, or rent a studio, a loft or a penthouse by the day.
 - **Keep the mask on.** Use a power where somebody can see your bare face and it costs you $20. If nobody saw, it never happened.
-- **Answer the scanner.** Muggings, bank robberies, getaway cars, tower fires, runaway buses, falling scaffolds, rogue machines, and one airliner.
+- **Answer the scanner.** Muggings, bank robberies, getaway cars, tower fires, runaway buses, falling scaffolds, rogue machines, a falling meteor, a ticking bomb, a train with no brakes, jetpack gangs, and one airliner.
 - **Pick things up.** Cars, street lights, mailboxes, crooks. Then put them down, at speed.
 - **Explore.** Metro City has 82 towers and 2,861 shops, and no two have the same sign. Far beyond it is the small town of Tamarack, home of the Ravens.
+- **Watch it come alive.** Rain, storms, fog and snow roll in, your signal lights up the night sky, and between calls there are lost cats, runaway balloons, fans who want an autograph and carts that sell lunch.
 - **Share a city.** Host yours, and a friend can fly in and help.
 
 ## Powers
 
 <img src="docs/page/powers.jpg" alt="Six panels of powers: ground slam, thunderclap, heat beam, freezing breath, changing into the suit, and a black and white impact frame" width="100%">
 
-Earn money and train flight, strength and toughness, then learn the ground slam, the thunderclap, heat from your eyes, freezing breath, X-ray sight and long-range hearing.
+Earn money and train flight, strength and toughness, then learn the ground slam, the thunderclap, heat from your eyes, freezing breath, a whirlwind, a sunflare, X-ray sight and long-range hearing.
 
-## Twelve suits
+Fighting rewards timing. Guard at the last moment to turn a blow back, dodge at the last moment to slow time, and keep the hits coming to climb the style ranks until **Overdrive**. Knock one crook into the rest and count it as bowling.
 
-<img src="docs/page/suits.jpg" alt="All twelve suits side by side" width="100%">
+## Getting around
+
+- **Run straight up a building**, or perch on the edge of a roof and look down on the city.
+- **Autopilot** flies you to whatever you are tracking: press Z in the air.
+- **Fast travel** from the map once you have been somewhere.
+- **Race your own ghost** through the sky rings.
+
+## Always something to do
+
+Three daily challenges, 30 medals, 24 lost comic pages on rooftops, dyes for every suit you own, three difficulty levels, and Magpie, a sidekick who comes when you phone after your first few rescues. The story is told in scenes filmed out in the city itself.
+
+## Fifteen suits
+
+<img src="docs/page/suits.jpg" alt="All fifteen suits side by side" width="100%">
 
 Three are yours from the start. The rest have price tags.
 
@@ -60,11 +74,11 @@ Every key can be changed in the game: press **F1**. Controllers and touch screen
 | Run, fly fast | Shift | RT | FAST |
 | Supersonic | Shift twice and hold (or hold Q) | LB | BOOST |
 | Dodge | Q | LB | BOOST |
-| Keep going without holding a key | Z | | |
+| Keep going without holding a key; autopilot when tracking | Z | | |
 | Punch, throw, swing | Left click or J; hold to keep punching | X | HIT |
 | Heavy hit | Right click or K | Y | HEAVY |
 | Use the chosen power | Middle click or L | RB | POWER |
-| Choose a power | 1 to 4 to use it at once, mouse wheel to change | D-pad left and right | NEXT |
+| Choose a power | 1 to 4, 6 and 7 to use it at once, mouse wheel to change | D-pad left and right | NEXT |
 | Guard, catch vehicles | R | LT | GUARD |
 | Lift, carry, put down | F | B | GRAB |
 | Use, talk, go in | E | B | USE |
@@ -72,6 +86,8 @@ Every key can be changed in the game: press **F1**. Controllers and touch screen
 | Suit, mask | T, H | D-pad up, D-pad down | SUIT, MASK |
 | Phone, map, track a call | Tab, M, G | View | PHONE |
 | Keys, pause | F1, Esc | Menu | MENU |
+
+In story scenes, Space, a click or a tap shows the next shot, and Esc, the menu button or SKIP ends the scene.
 
 Touch buttons can be moved, resized, faded and mirrored for left-handed play in the settings.
 
@@ -88,6 +104,10 @@ Downloads are coming soon. Once you have the file for your device:
 | **macOS** | Unzip `Highrise-macOS.zip`. The app is not notarized by Apple. If macOS blocks it the first time, open *System Settings → Privacy & Security* and choose *Open Anyway*. |
 | **Linux** | Unzip `Highrise-Linux.zip` and run `Highrise.x86_64`. If it will not start, run `chmod +x Highrise.x86_64` first. |
 
+### Keeping it smooth
+
+The game watches its own frame rate. When things get busy it softens the picture a little, sharpens it again when there is room, and turns the graphics setting down only if that is not enough. In the settings you can pick Low, Medium or High yourself and set the frame rate: as fast as the screen, 60, or 30 to save battery.
+
 ## Building it yourself
 
 Open the folder in [Godot 4.7.2](https://godotengine.org/download) and press play. Everything is drawn or generated by the code and the assets in this repository.
@@ -100,6 +120,8 @@ Open the folder in [Godot 4.7.2](https://godotengine.org/download) and press pla
 - `scripts/world`: the city, Tamarack and the land between, built in code from a kit of parts.
 - `scripts/hero`, `scripts/life`, `scripts/incidents`: the hero, everyday life, and the emergencies.
 - `scripts/hero/fx.gd`, `shaders/pop.gdshaderinc`: every comic effect, all drawn by one small shader.
+- `scripts/life/film.gd`, `scripts/life/reel.gd`: the story scenes, shot by shot.
+- `scripts/core/pacer.gd`: what keeps the frame rate steady.
 - `scripts/ui`: the HUD, phone, touch controls and comic pages.
 - `docs/DESIGN.md`: what the game is and why.
 

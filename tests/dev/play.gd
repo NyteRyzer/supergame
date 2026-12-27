@@ -91,6 +91,7 @@ func _ready() -> void:
 			"mode": h.mode = int(w[1])
 			"info": print("shot info ", Game.director.now.kind if Game.director.now else "none", " ", Game.director.now.status() if Game.director.now else "", " t ", int(Game.director.now.time) if Game.director.now else 0, " saved ", Game.director.now.saved if Game.director.now else 0, " $", Game.s.money, " bracing ", h.bracing, " saves ", Game.s.saves)
 			"suit": h.change()
+			"brink": h.global_position = Film.brink(Vector3(float(w[1]), 0, float(w[2])), float(w[3])) + Vector3(0, .05, 0); h.velocity = Vector3.ZERO; h.mode = Hero.WALK; h.yaw = deg_to_rad(float(w[3])); main.eye.yaw = h.yaw      # the edge of the roof there
 			"key": Input.action_press(w[1]); await _wait(float(w[2]) if w.size() > 2 else .05); Input.action_release(w[1])
 			"hold": Input.action_press(w[1])
 			"free": Input.action_release(w[1])
