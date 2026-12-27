@@ -247,6 +247,9 @@ def write_glb(path, parts, joints=None):
             at['TEXCOORD_0'] = acc(p['uv'].astype(np.float32), 5126, 'VEC2', 34962)
         if p.get('uv2') is not None:
             at['TEXCOORD_1'] = acc(p['uv2'].astype(np.float32), 5126, 'VEC2', 34962)
+        if p.get('color') is not None:
+            at['COLOR_0'] = acc(np.round(np.clip(p['color'], 0, 1) * 255).astype(np.uint8), 5121, 'VEC4', 34962)
+            accs[at['COLOR_0']]['normalized'] = True
         if p.get('w') is not None:
             top = np.argsort(-p['w'], 1)[:, :4]
             w = np.take_along_axis(p['w'], top, 1)
