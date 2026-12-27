@@ -48,4 +48,3 @@ func step(_dt: float) -> void:
 		saved = total
 		if kind == "mugging": cast[0].say("You kept the sandwich safe too!", 4.0)
 		close(true)
-	elif arrived and hero().center_dist(pos) > 210.0: close(false)

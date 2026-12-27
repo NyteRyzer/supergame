@@ -16,6 +16,8 @@ var note := ""                # what to do, shown under the title
 var cast: Array[Person] = []
 var foes: Array[Foe] = []
 var _hp := 0.0
+var _idle := 0.0              # seconds since anybody landed anything
+var _sum := 0.0
 
 
 func hero() -> Hero: return Game.hero
@@ -49,9 +51,28 @@ func run(dt: float) -> void:
 	if not arrived and h.center_dist(pos) < 55.0: arrived = true; _hp = h.hp; Game.director.arrived.emit(self)
 	if arrived and h.hp < _hp: hits += _hp - h.hp
 	_hp = h.hp
-	if not holds_clock(): time -= dt
+	if holds_clock():
+		if h.center_dist(pos) > 210.0: close(false); return       # you left
+		_round_up(dt)
+	else: time -= dt
 	if time <= 0.0: late(); return
 	step(dt)
+
+
+## A fight has no clock, so nobody in it may be out of reach for good. After a while with no blow landed, whoever
+## is left comes out into the street next to the hero.
+func _round_up(dt: float) -> void:
+	var sum := _hp; var h := hero()
+	for f: Variant in foes:
+		if is_instance_valid(f) and not f.down: sum += f.hp
+	_idle = _idle + dt if is_equal_approx(sum, _sum) and h.mode != Hero.KO and h.suited else 0.0; _sum = sum
+	if _idle < 30.0 or Net.guest(): return
+	_idle = 0.0; var n := 0
+	for f: Variant in foes:
+		if not is_instance_valid(f) or f.down or h.gripped == f: continue
+		var q := Director.street(h.global_position) + Vector3(n % 3 - 1, 0, n / 3) * 1.6; q.y = Plan.ground(q.x, q.z) + (2.5 if f.c.has("fly") else .1); n += 1
+		if f.state == Foe.HELD: f.let_go(Vector3.ZERO)
+		Game.fx.puff(f.center(), 5); f.global_position = q; f.vel = Vector3.ZERO; f.mark = h; f._go(Foe.STUN); Game.fx.puff(q + Vector3(0, 1, 0), 5)
 
 
 ## Fights stop the clock once you are there.

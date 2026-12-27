@@ -11,6 +11,7 @@ func _ready() -> void:
 	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
 	print("- the city"); await _city()
 	print("- fines in the street"); await _street()
+	print("- fights that cannot get stuck"); await _fights()
 	print("%d checks, %d failed, %.1f s" % [ran, bad, (Time.get_ticks_msec() - t0) / 1000.0]); get_tree().quit(mini(bad, 100))
 
 
@@ -128,6 +129,20 @@ func _city() -> void:
 	print("  %d towers, no two alike; %d signs, %d different texts" % [ar.made.size(), ar.signs, seen.size()])
 	ok("a real skyline", ar.made.size() >= 60); ok("signs everywhere", seen.size() > 400)
 	ok("Tamarack is a long way off", Plan.TOWN.distance_to(Vector3.ZERO) > 5000)
+
+
+## A crook nobody can reach comes out by themselves, and flying off ends the call.
+func _fights() -> void:
+	var h := main.hero; var d := Game.director; h.masked = true; h.suited = true; h.hp = h.max_hp()
+	for kind: String in ["mugging", "getaway", "robbery"]:
+		h.global_position = Vector3(88, .3, 44); h.velocity = Vector3.ZERO; d.now = null; var i := d.call_out(kind, h.global_position + Vector3(8, 0, 0))
+		if kind == "getaway": i.call("_crew", h.global_position + Vector3(6, 0, 0))
+		i.arrived = true; await get_tree().physics_frame; await get_tree().physics_frame
+		for f: Foe in i.foes: f.global_position = Vector3(150, -40, 90); f.puppet = true; f._to = f.global_position
+		await get_tree().physics_frame; i._idle = 29.9; for k in 12: await get_tree().physics_frame
+		var far := 0.0; for f: Foe in i.foes: far = maxf(far, f.global_position.distance_to(h.global_position)) if not f.puppet else maxf(far, f.global_position.distance_to(h.global_position) if f.state == Foe.STUN else 999.0)
+		ok(kind + ": hidden crooks come out (%.0f m)" % far, i.foes.size() > 0 and far < 60.0); ok(kind + ": the fight is still on", d.now == i)
+		h.global_position += Vector3(0, 0, 400); await get_tree().physics_frame; await get_tree().physics_frame; ok(kind + ": leaving ends it", d.now == null)
 
 
 func _street() -> void:

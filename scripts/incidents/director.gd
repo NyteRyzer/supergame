@@ -26,6 +26,11 @@ func _physics_process(dt: float) -> void:
 		else: call_out(Rules.pick_incident(randf(), recent, int(Game.s.saves)))
 
 
+## The nearest open bit of street or main road.
+static func street(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, Plan.TOWN.x - 150.0, Plan.TOWN.x + 150.0), 0, Plan.TOWN.z) if p.x < -1500.0 else Plan.road_near(p)[0]
+
+
 ## Somewhere along the main street out west.
 static func _in_town() -> Vector3:
 	var p := Vector3(Plan.TOWN.x + randf_range(-120, 120), 0, Plan.TOWN.z + [-9.0, 9.0][randi() % 2]); p.y = Plan.ground(p.x, p.z); return p

@@ -6,18 +6,21 @@ var st: Stage3
 var page: VBoxContainer
 var tab := 0
 var _tabs: Array[Button] = []
+var _on: Button
 const TOPN := {"hoodie": "Hoodie", "tee": "Tee", "shirt": "Shirt", "tie": "Shirt and tie", "blazer": "Blazer", "jacket": "Jacket", "suit": "Suit", "tank": "Tank"}
 
 
 func build() -> void:
 	dim = 1.0; closable = false; var c := make_card(1120, 640, "A new life in Metro City"); var r := Ink.row(20); r.size_flags_vertical = Control.SIZE_EXPAND_FILL; c.add_child(r)
-	st = Stage3.new(Vector2i(400, 500)); r.add_child(st); var v := Ink.col(12); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(v); var tb := Ink.row(8); v.add_child(tb)
+	var left := Ink.col(10); r.add_child(left); st = Stage3.new(Vector2i(400, 470)); left.add_child(st)
+	_on = Ink.button("Next", func() -> void: if tab < 2: _tab(tab + 1) else: _go(), 28, Ink.SUN, true); _on.custom_minimum_size.y = 60; left.add_child(_on); var v := Ink.col(12); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(v); var tb := Ink.row(8); v.add_child(tb)
 	for i in 3: var b := Ink.button(["You", "The other you", "Your life"][i], _tab.bind(i), 20, Ink.PAPER, true); tb.add_child(b); _tabs.append(b)
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.follow_focus = true; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc); page = Ink.col(9); page.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(page); _tab(0)
 
 
 func _tab(i: int) -> void:
-	tab = i; for k in 3: _tabs[k].add_theme_stylebox_override("normal", Ink.box(Ink.SUN if k == i else Ink.PAPER))
+	var spot := _spots().find(get_viewport().gui_get_focus_owner()) if i == tab else -1
+	tab = i; _on.text = "Next" if i < 2 else "Begin issue one"; for k in 3: _tabs[k].add_theme_stylebox_override("normal", Ink.box(Ink.SUN if k == i else Ink.PAPER))
 	for n in page.get_children(): page.remove_child(n); n.queue_free()
 	var L: Dictionary = Game.s.look
 	match i:
@@ -35,8 +38,14 @@ func _tab(i: int) -> void:
 			page.add_child(Ink.label("WHAT YOU DO ALL DAY", 24, true, Ink.TEAL)); for id: String in Rules.bal().paths: _card(Rules.bal().paths[id].name, Rules.bal().paths[id].line, Game.s.path == id, func() -> void: Game.s.path = id)
 			page.add_child(Ink.label("WHERE YOU SLEEP", 24, true, Ink.TEAL)); for id in ["farmhouse", "studio", "loft"]: var h: Dictionary = Rules.bal().homes[id]; _card("%s, %s" % [h.name, "free" if h.rent == 0 else "$%d a day" % h.rent], h.perk, Game.s.home == id, func() -> void: Game.s.home = id)
 			page.add_child(Ink.label("You can change jobs and homes at any time on your phone.", 17, false, Ink.DIM))
-	var f := Ink.row(12); f.alignment = BoxContainer.ALIGNMENT_END; page.add_child(f); f.add_child(Ink.button("Next" if i < 2 else "Begin issue one", (_tab.bind(i + 1) if i < 2 else _go), 24, Ink.SUN, true)); _show()
-	if Game.pad: Game.hud.focus_first(page)
+	_show(); var all := _spots()
+	if Game.pad and spot >= 0 and spot < all.size(): all[spot].grab_focus()        # the page was rebuilt: stay where the player was
+	elif Game.pad: Game.hud.focus_first(page)
+
+
+## Everything on the page that a controller can stop at, in order.
+func _spots() -> Array[Node]:
+	return page.find_children("*", "Button", true, false) + page.find_children("*", "LineEdit", true, false)
 
 
 func _go() -> void:
@@ -61,9 +70,9 @@ func _pick(t: String, opts: Dictionary, cur: Variant, f: Callable) -> void:
 
 
 func _swatch(t: String, cols: Array, cur: int, f: Callable) -> void:
-	var r := Ink.row(10); page.add_child(r); var l := Ink.label(t, 19); l.custom_minimum_size.x = 110; r.add_child(l)
+	var r := Ink.row(10); page.add_child(r); var l := Ink.label(t, 19); l.custom_minimum_size.x = 110; r.add_child(l); var fl := HFlowContainer.new(); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.add_theme_constant_override("h_separation", 9); fl.add_theme_constant_override("v_separation", 9); r.add_child(fl)
 	for i in cols.size():
-		var b := Ink.button("", func() -> void: f.call(i); _tab(tab), 16, Color(cols[i])); b.custom_minimum_size = Vector2(36, 36); r.add_child(b)
+		var b := Ink.button("", func() -> void: f.call(i); _tab(tab), 16, Color(cols[i])); b.custom_minimum_size = Vector2(36, 36); fl.add_child(b)
 		if i == cur: b.add_theme_stylebox_override("normal", Ink.box(Color(cols[i]), 7, 8, 5))
 
 

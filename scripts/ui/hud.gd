@@ -78,6 +78,7 @@ func toast_mask() -> void: pass
 
 # ------------------------------------------------------------------ screens
 func open(c: Control) -> void:
+	if not screens.is_empty(): screens.back().focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED      # a controller stays on the top screen
 	c.theme = Ink.theme(); root.add_child(c); root.move_child(fade, -1); screens.append(c); modal = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	focus_first(c)
@@ -94,7 +95,7 @@ func close(c: Control) -> void:
 	screens.erase(c)
 	if is_instance_valid(c): c.queue_free()
 	modal = not screens.is_empty(); cool = .16
-	if modal: focus_first(screens.back())
+	if modal: screens.back().focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED; focus_first(screens.back())
 	if not modal and Game.playing: Game.grab_mouse()
 
 
