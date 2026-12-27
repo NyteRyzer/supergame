@@ -22,10 +22,10 @@ func _physics_process(dt: float) -> void:
 	if h and h.mode != Hero.KO:
 		var c := Geometry3D.get_closest_point_to_segment(h.chest() - Vector3(0, .3, 0), a, b)
 		if c.distance_to(h.chest() - Vector3(0, .3, 0)) < .75:
-			if h._dodge > 0.0: pass
+			if h._dodge > 0.0: h.near_miss()
 			else:
 				if h.suited and dmg < 12.0 and randf() < .5: Game.fx.word("bullet", c, .5)
-				if h.blocking: v = -v.rotated(Vector3.UP, randf_range(-.3, .3)); look_at(a + v); h.hurt(dmg, a); return
+				if h.blocking: h.hurt(dmg, a); v = -v.rotated(Vector3.UP, randf_range(-.3, .3)); look_at(a + v); dmg = 0.0; return
 				h.hurt(dmg, a, 1.0); queue_free(); return
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 3))
 	if not hit.is_empty() or b.y < Plan.ground(b.x, b.z) or age > 2.0:

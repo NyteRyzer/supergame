@@ -55,7 +55,7 @@ func director_reset() -> void:
 func assemble(progress: Callable) -> void:
 	Parts.thin_out(); world = World.new(); add_child(world); Game.world = world
 	await world.build(progress)
-	var fx := Fx.new(); add_child(fx); Game.fx = fx
+	var fx := Fx.new(); add_child(fx); Game.fx = fx; Game.style = Style.new(); add_child(Game.style)
 	hero = Hero.new(); eye = Eye.new(); hero.eye = eye; eye.target = hero
 	add_child(hero); add_child(eye); eye.ink = world.attach_ink(eye); Game.hero = hero
 	hero.redress()

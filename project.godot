@@ -52,6 +52,10 @@ u_signal={
 "type": "float",
 "value": 0.0
 }
+u_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 u_drift={
 "type": "float",
 "value": 0.0

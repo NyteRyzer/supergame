@@ -1,6 +1,6 @@
 class_name BigMap
 extends Screen
-## The whole map: Metro City, the long road, and Tamarack. Pick a place to set a waypoint.
+## The whole map: Metro City, the long road, and Tamarack. Pick a place to be guided, flown or taken there.
 
 var _side: VBoxContainer
 var _area: Control
@@ -17,8 +17,20 @@ func build() -> void:
 
 
 func _add(n: String, p: Vector3, tag: String) -> void:
-	var b := Ink.button(n + (" (" + tag + ")" if tag != "" else ""), func() -> void: Game.s.way = {"name": n.trim_prefix("? "), "x": p.x, "z": p.z}; Sfx.play("card"); close(), 16); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; _side.add_child(b); var on := func() -> void: _pick = {"p": p}
+	var b := Ink.button(n + (" (" + tag + ")" if tag != "" else ""), _chosen.bind(n.trim_prefix("? "), p, not n.begins_with("? ")), 16); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; _side.add_child(b); var on := func() -> void: _pick = {"p": p}
 	b.mouse_entered.connect(on); b.focus_entered.connect(on)
+
+
+## A place was picked: guide, autopilot, or straight there if you have been before.
+func _chosen(n: String, p: Vector3, known: bool) -> void:
+	Sfx.play("card"); var h := Game.hero; var out := not h.indoors; var opts := ["Show the way"]
+	if out: opts.append("Autopilot")
+	if out and known: opts.append("Fast travel" if h.suited else "Take a cab, $%d" % int(Rules.bal().bus.fare))
+	opts.append("Back"); var r: int = await Screen.ask(n, "%s away.%s" % ["%d m" % int(h.center_dist(p)) if h.center_dist(p) < 1000.0 else "%.1f km" % (h.center_dist(p) / 1000.0), "" if known else " Find it once and you can travel straight there."], opts) if out else 0
+	if r < 0 or opts[r] == "Back": return
+	Game.s.way = {"name": n, "x": p.x, "z": p.z}; close()
+	if opts[r] == "Autopilot": h.autopilot(n, p)
+	elif r == 2: Game.s.way = {}; Game.places.jump_to(n, p + (Vector3(0, 0, 1.5) if not n in Plan.SIGHTS else Vector3.ZERO))
 
 
 func _process(dt: float) -> void: super(dt); _t += dt; _area.queue_redraw()
@@ -33,8 +45,8 @@ func at(p: Vector3) -> Vector2:
 func _tap(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
 		var best := 26.0; var hit := {}
-		for q: Array in _all(): var d: float = at(q[1]).distance_to(e.position); if d < best: best = d; hit = {"name": q[0], "x": q[1].x, "z": q[1].z}
-		if not hit.is_empty(): Game.s.way = hit; Sfx.play("card"); close()
+		for q: Array in _all(): var d: float = at(q[1]).distance_to(e.position); if d < best: best = d; hit = {"n": q[0], "p": q[1]}
+		if not hit.is_empty(): _chosen(hit.n, hit.p, not hit.n in Plan.SIGHTS or hit.n in Game.s.cards)
 
 
 func _all() -> Array:

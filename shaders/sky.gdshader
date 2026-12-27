@@ -4,6 +4,7 @@ global uniform float u_night;
 global uniform vec3 u_haze;
 global uniform float u_dot;
 global uniform float u_drift;
+global uniform vec4 u_air;
 // A printed sky: flat bands, Ben-Day clouds, a hard-edged sun, and drawn stars at night.
 uniform vec3 top : source_color = vec3(0.16, 0.50, 0.78);
 uniform vec3 mid : source_color = vec3(0.45, 0.76, 0.86);
@@ -22,7 +23,7 @@ float bumps(vec2 p) {
 }
 float puffs(vec2 p) {
 	float b = n2(p * 0.62) * 0.60 + n2(p * 1.5 + 7.3) * 0.16;
-	if (b > 0.36) { b += bumps(p * 2.6) * 0.24 * smoothstep(0.30, 0.42, b); }      // below that no bump can reach high enough to be cloud
+	if (b > 0.36 - 0.34 * u_air.w) { b += bumps(p * 2.6) * 0.24 * smoothstep(0.30 - 0.34 * u_air.w, 0.42 - 0.34 * u_air.w, b); }      // below that no bump can reach high enough to be cloud
 	return b;
 }
 void sky() {
@@ -35,12 +36,12 @@ void sky() {
 	vec3 sd = normalize(sun_dir);
 	float sa = dot(d, sd);
 	// halo rings then the disc
-	c = mix(c, sun, step(0.985, sa) * 0.28 + step(0.992, sa) * 0.25);
-	c = mix(c, mix(sun, vec3(1.0, 0.98, 0.86), 0.55), step(0.9962, sa));
+	c = mix(c, sun, (step(0.985, sa) * 0.28 + step(0.992, sa) * 0.25) * (1.0 - u_air.w));
+	c = mix(c, mix(sun, vec3(1.0, 0.98, 0.86), 0.55), step(0.9962, sa) * (1.0 - u_air.w * 0.8));
 	if (d.y > 0.015) {
 		vec2 u = d.xz / (d.y + 0.16) * 1.15 + vec2(u_drift, 0.0);
 		float n = puffs(u);
-		float cover = 0.60; float n_up = n > cover - 0.04 ? puffs(u - normalize(sd.xz + 0.001) * 0.17) : n; float w = clamp(fwidth(n), 0.0005, 0.03); float fade = smoothstep(0.03, 0.12, d.y);
+		float cover = mix(0.60, 0.26, u_air.w); float n_up = n > cover - 0.04 ? puffs(u - normalize(sd.xz + 0.001) * 0.17) : n; float w = clamp(fwidth(n), 0.0005, 0.03); float fade = smoothstep(0.03, 0.12, d.y);
 		float m = smoothstep(-w, w, n - cover) * fade;
 		float sh = smoothstep(-w, w, cover + 0.035 - n_up) * step(n, cover + 0.13);      // a second row of bumps down the side away from the sun
 		c = mix(c, mix(cloud, cloud_shade, sh), m);
@@ -50,7 +51,7 @@ void sky() {
 		vec2 st = d.xz / (d.y + 0.35) * 26.0; vec2 id = floor(st); vec2 f = fract(st) - 0.5; float r = h21(id);
 		vec2 o = (vec2(h21(id + 3.1), h21(id + 7.7)) - 0.5) * 0.6; f = abs(f - o);
 		float spark = step(0.90, r) * step(f.x * f.y * 90.0 + max(f.x, f.y) * (1.6 + 3.0 * h21(id + 1.3)), 0.34);
-		c = mix(c, vec3(1.0, 0.96, 0.80), spark * u_night * smoothstep(0.02, 0.2, d.y));
+		c = mix(c, vec3(1.0, 0.96, 0.80), spark * u_night * (1.0 - u_air.w) * smoothstep(0.02, 0.2, d.y));
 	}
-	COLOR = c;
+	COLOR = mix(c, u_haze, u_air.x * (1.0 - 0.55 * smoothstep(0.1, 0.9, y)));
 }

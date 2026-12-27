@@ -3,7 +3,9 @@ class_name Options
 
 static func fill(c: VBoxContainer) -> void:
 	slide(c, "Music", "music", 0, 1); slide(c, "Sound", "sfx", 0, 1); slide(c, "Look speed", "sens", .3, 2.5)
-	flip(c, "Invert look up and down", "invert"); flip(c, "Camera shake", "shake"); flip(c, "Flash the page black and white on big hits", "flash"); flip(c, "Controller and phone rumble", "rumble")
+	flip(c, "Invert look up and down", "invert"); flip(c, "Camera shake", "shake"); flip(c, "Flash the page black and white on big hits", "flash"); flip(c, "Controller and phone rumble", "rumble"); flip(c, "Slow motion on finishing blows and close calls", "slowmo")
+	var dr := Ink.row(10); c.add_child(dr); dr.add_child(Ink.label("Difficulty", 18)); var db := Ink.button(Rules.bal().difficulty[Game.opts.get("hard", "normal")].name, func() -> void: pass, 17); dr.add_child(db); var dl := Ink.label(Rules.bal().difficulty[Game.opts.get("hard", "normal")].line, 16, false, Ink.LINE, 360); c.add_child(dl)
+	db.pressed.connect(func() -> void: var ks: Array = Rules.bal().difficulty.keys(); var nx: String = ks[(ks.find(Game.opts.get("hard", "normal")) + 1) % ks.size()]; Game.opts["hard"] = nx; db.text = Rules.bal().difficulty[nx].name; dl.text = Rules.bal().difficulty[nx].line; Game.save_opts())
 	var r := Ink.row(10); c.add_child(r); r.add_child(Ink.label("Graphics", 18)); var b := Ink.button(["Low", "Medium", "High"][Game.opts.quality], func() -> void: pass, 17); r.add_child(b)
 	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; Game.opts.auto_q = false; b.text = ["Low", "Medium", "High"][Game.opts.quality]; apply(); Game.save_opts())
 	c.add_child(Ink.label("TOUCH CONTROLS", 22, true, Ink.TEAL)); slide(c, "Button size", "t_size", .7, 1.6); slide(c, "Button visibility", "t_alpha", .15, 1); slide(c, "Touch look speed", "t_sens", .3, 2.5); flip(c, "Left-handed layout", "t_left")
@@ -50,7 +52,7 @@ class Keys extends Screen:
 	const GROUPS := [
 		["MOVE", [["fwd", "Forward"], ["back", "Back"], ["left", "Left"], ["right", "Right"], ["jump", "Jump, twice to fly"], ["sink", "Sink and land"], ["fast", "Run, fly fast"], ["cruise", "Keep going by itself"], ["dodge", "Dodge, hold to boost"], ["fly", "Fly or drop"]]],
 		["FIGHT", [["light", "Punch, throw"], ["heavy", "Heavy hit"], ["block", "Guard, catch cars"], ["grab", "Lift, put down"]]],
-		["POWERS", [["cast", "Chosen power"], ["wave", "Shockfront"], ["slam", "Cornerstone"], ["heat", "Heat eyes"], ["frost", "Frost breath"], ["sight", "Blueprint sight"], ["next_power", "Next power"], ["prev_power", "Last power"]]],
+		["POWERS", [["cast", "Chosen power"], ["wave", "Shockfront"], ["slam", "Cornerstone"], ["heat", "Heat eyes"], ["frost", "Frost breath"], ["whirl", "Whirlwind"], ["flare", "Sunflare"], ["sight", "Blueprint sight"], ["next_power", "Next power"], ["prev_power", "Last power"]]],
 		["LOOK", [["look_left", "Look left"], ["look_right", "Look right"], ["look_up", "Look up"], ["look_down", "Look down"]]],
 		["CITY", [["use", "Use, talk, enter"], ["suit", "Suit on or off"], ["mask", "Mask on or off"], ["phone", "Phone"], ["map", "Map"], ["track", "Track the call"], ["keys", "This page"]]]]
 	var _btns := {}          # "action:slot" -> button

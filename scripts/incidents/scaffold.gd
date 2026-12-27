@@ -60,7 +60,7 @@ func step(dt: float) -> void:
 				vy = minf(vy + 3.0 * dt, 5.0); y -= vy * dt; _place()
 				if y < 1.5: Game.fx.blast(deck.global_position, 3.0); Sfx.at("crash", pos); _fell()
 		3:
-			_hold += dt; h.bracing = 1.0; h.velocity = Vector3.ZERO; h.mode = Hero.FLY if h.global_position.y > 3.0 else h.mode
+			_hold += dt; h.bracing = 2.0; h.velocity = Vector3.ZERO; h.mode = Hero.FLY if h.global_position.y > 3.0 else h.mode
 			h.global_position = deck.global_position - Vector3(0, 2.25, 0); h.yaw = deck.rotation.y; h.rotation.y = h.yaw; deck.rotation.z = lerpf(deck.rotation.z, sin(age * 30) * .004, .1)
 			if randf() < dt * 10: Game.fx.chunks(deck.global_position + side * randf_range(-4, 4), 1, Color("b9ad9c"), .12, 1.0)
 			for i in crew.size(): crew[i].global_position = crew[i].global_position.move_toward(deck.global_position - n * 1.9 + side * (i - .5), 1.1 * dt); crew[i].state = "walk" if false else "help"
@@ -104,4 +104,5 @@ func _check() -> void:
 	if stage == 4 and hero().carrying != dangler and y <= .5: close(saved >= 2)
 
 
+func view() -> float: return 3.5
 func holding() -> bool: return stage == 3 and not over

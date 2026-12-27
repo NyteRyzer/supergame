@@ -16,6 +16,12 @@ func begin() -> void:
 			var set_ := ["gun", "thug", "gun", "thug", "big", "gun", "thug"]
 			for i in mini(4 + lv / 3, 7): var f := foe(set_[i], pos + Vector3((i % 4 - 1.5) * 3.0, 0, 3.0 + (i / 4) * 2.6), PI + randf_range(-.5, .5)); f.post = "guard"
 			for i in 5: Game.fx.puff(pos + Vector3(0, .3, 1), 2, Color("7fae62"), .2, 2.0)
+		"jets":
+			note = "Crooks with jetpacks. Meet them in the air"; total = 12
+			for i in 4: person(pos + Vector3(i * 1.7 - 2.5, 0, 0), "point")
+			var r: Vector3 = Plan.road_near(pos)[0]
+			for i in clampi(3 + lv / 3, 3, 6): var f := foe("jet", r + Vector3(cos(i * 1.4) * 9.0, 0, sin(i * 1.4) * 9.0)); f.global_position.y += 13.0 + i * 2.0; f.reset_physics_interpolation(); f.home = f.global_position
+			pos = r
 		"machine":
 			var boss: bool = (int(Game.s.saves) / 4) % 3 == 2; total = 1
 			note = "Shut it down before it reaches the crowds" if not boss else "It's a big one. Throw things. Large things."
@@ -29,6 +35,7 @@ func begin() -> void:
 
 
 func holds_clock() -> bool: return arrived
+func last_one() -> bool: return arrived and foes.size() > 1 and foes_left() == 0
 
 
 func status() -> String:

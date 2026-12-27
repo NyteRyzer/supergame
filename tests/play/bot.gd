@@ -97,6 +97,34 @@ func play(dt: float) -> void:
 	elif i is Blaze: _blaze(i, dt)
 	elif i is ScaffoldFall: _scaffold(i, dt)
 	elif i is Airliner: _airliner(i, dt)
+	elif i is Meteor: _meteor(i, dt)
+	elif i is RunawayTrain: _train(i, dt)
+	elif i is Bomb: _bomb(i, dt)
+
+
+## Breaks it one time, carries it the next.
+func _meteor(i: Meteor, dt: float) -> void:
+	var p := i.rock.global_position; var carry_ := int(Game.s.saves) % 2 == 1
+	if i.held:
+		stop(); var to := Vector3(Plan.block_center(Vector2i(Plan.RIVER, 0)).x, 0, i.from.z + 44.0); look_at_point(Vector3(to.x, h.chest().y, to.z)); hold("jump", p.y < 70.0); hold("fwd", Vector2(to.x - p.x, to.z - p.z).length() > 6.0)
+		if Plan.is_water(p.x, p.z): tap("grab", .8)
+		return
+	if go(p - Vector3(0, 5.0, 0), 7.0, dt): look_at_point(p); tap("grab" if carry_ else "heavy" if randf() < .5 else "light", .25)
+
+
+func _train(i: RunawayTrain, dt: float) -> void:
+	if i.grip: stop(); hold("fwd"); return
+	var ahead := i.front() + Vector3(i.dir * (4.0 + i.v * clampf(h.center_dist(i.front()) / 80.0, 0, 3.0)), 1.0, 0)
+	if go(ahead, 4.0, dt) or h.global_position.distance_to(i.front()) < 9.0: tap("grab", .2)
+
+
+func _bomb(i: Bomb, dt: float) -> void:
+	if not is_instance_valid(i.it): stop(); return
+	if h.held == i.it:
+		if i.up() < 64.0: stop(); hold("jump"); if h.mode != Hero.FLY: tap("fly", .6)
+		else: stop(); h.eye.pitch = 1.0; tap("light", .5)
+		return
+	if go(i.it.global_position + Vector3(0, 1.0, 0), 2.4, dt): tap("grab", .4)
 
 
 func _crooks(i: Incident, dt: float) -> void:

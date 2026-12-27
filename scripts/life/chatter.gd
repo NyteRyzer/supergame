@@ -10,6 +10,10 @@ const LINES := {
 	"bus": ["The 14 bus stopped because %h STOOD IN FRONT OF IT", "Driver of the runaway bus says the brakes were 'mostly decorative'"],
 	"scaffold": ["Window washers at %w are fine. Windows still dirty", "%h held up a platform for so long I finished my coffee"],
 	"machine": ["Giant robot at %w. Now it's a parking obstacle", "Who keeps building these. Who is the customer"],
+	"meteor": ["%h punched a SPACE ROCK. The space rock lost", "There is meteor in my cereal. No complaints"],
+	"train": ["%h stopped the 14th Street train with their boots. Still got me to work early", "The conductor asked everyone to remain calm. The conductor did not remain calm"],
+	"bomb": ["Somebody left a bomb at %w. %h took it to the sky, where it belongs", "Fireworks over %w! Wait. Those were not fireworks"],
+	"jets": ["Four jetpacks went up at %w. No jetpacks came down working", "%h just handed out flying lessons at %w"],
 	"airliner": ["%h put a PLANE down in the bay like a bathtub toy", "I was on Flight 88. I would like my peanuts now"],
 }
 const IDLE := ["Rent is due at midnight and so am I", "Anyone else hear a boom around lunch?", "The Drum is sold out again", "Lost: one street light. Corner of Fulton. No questions", "Ravens won! Tamarack 21, everybody else less", "Fourteenth Street train is on time. Screenshot this"]

@@ -90,7 +90,7 @@ func _scanner_live() -> void:
 	if live.get_meta("k") == k: return
 	live.set_meta("k", k); for n in live.get_children(): n.queue_free()
 	var keep := page; page = live
-	if i: line(i.title(), "%s, %d m. %d seconds left." % [Plan.corner(i.pos), int(Game.hero.global_position.distance_to(i.pos)), int(i.time)], "Tracking" if Game.director.tracking else "Track", func() -> void: Game.director.tracking = not Game.director.tracking; _scanner_live(), true, Color("ffcfc0"))
+	if i: line(i.title(), "%s, %d m. %d seconds left." % [Plan.corner(i.pos), int(Game.hero.global_position.distance_to(i.pos)), int(i.time)], "Tracking" if Game.director.tracking else "Track", func() -> void: Game.director.tracking = not Game.director.tracking; _scanner_live(), true, Color("ffcfc0")); line("Autopilot", "Suit up and fly straight there.", "Fly", func() -> void: Game.director.tracking = true; close(); Game.hero.autopilot(i.title(), i.pos, true), not Game.hero.indoors and not i.arrived)
 	else: line("All quiet", "Static, a cough, someone ordering noodles.", "Call in", func() -> void: Game.director.next = minf(Game.director.next, 2.5); Game.say("\"Dispatch, anything near me?\" \"Stand by.\""); close(), not Game.hero.indoors)
 	page = keep
 
@@ -126,7 +126,7 @@ func _powers() -> void:
 func _buy(id: String) -> void:
 	var y := sc.scroll_vertical
 	if Game.upgrade(id):
-		Sfx.play("upgrade"); if id in ["wave", "slam", "heat", "frost"]: Game.hero.pick = id
+		Sfx.play("upgrade"); if id in Hero.CYCLE: Game.hero.pick = id
 		show_app("powers"); await get_tree().process_frame; sc.scroll_vertical = y
 		if Game.pad: for b: Button in page.find_children("*", "Button", true, false): if b.has_meta("id") and b.get_meta("id") == id: b.grab_focus()
 

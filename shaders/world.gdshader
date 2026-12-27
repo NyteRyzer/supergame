@@ -113,6 +113,7 @@ void fragment() {
 	} else if (k < 0.25) {
 		glow = mix(0.35, 1.0, u_night);
 	}
+	if (k > 0.6 || (k > 0.3 && k < 0.4)) { if (inside < 0.5) { c = weathered(c, wp, wn.y); } }
 	ALBEDO = haze(c, wp, CAMERA_POSITION_WORLD, 1.0 - inside);
 	EMISSION = ALBEDO * glow * 0.95;
 	ROUGHNESS = 1.0;

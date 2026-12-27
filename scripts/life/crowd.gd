@@ -21,7 +21,7 @@ func _physics_process(dt: float) -> void:
 	visible = not h.indoors
 	if h.indoors: return
 	var city := Plan.in_city(f); var town := Plan.in_town(f)
-	var want := int(MAX * Rules.crowd(Game.s.hour)) if (city or town) and f.y < 130.0 else 0
+	var want := int(MAX * Rules.crowd(Game.s.hour) * (1.0 - .5 * Game.world.air.rain)) if (city or town) and f.y < 130.0 else 0
 	if Game.opts.quality == 0: want /= 2
 	_t -= dt
 	if _t < 0.0:

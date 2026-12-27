@@ -16,6 +16,7 @@ var spinners: Array = []      # [node, axis, speed]
 var _rng: RandomNumberGenerator
 var _train: Node3D
 var _train_t := 0.0
+var train_busy := false       # an emergency is driving it
 
 
 func build(sc: Scatter, tick: Callable) -> void:
@@ -148,9 +149,16 @@ func _railway() -> void:
 	_train.add_child(t.node())
 
 
+## Back to the timetable, from the end it stopped nearest to. Nobody is looking by then, or it slips away behind a puff of steam.
+func free_train() -> void:
+	if not train_busy: return
+	train_busy = false; _train_t = 0.0 if _train.position.x < -265.0 else 1.0
+
+
 func _process(dt: float) -> void:
 	if not todo.is_empty(): _stream()
 	for q: Array in spinners: (q[0] as Node3D).rotate_object_local(q[1], dt * q[2])
+	if train_busy: return
 	_train_t += dt * .022
 	_train.position = Vector3(lerpf(-860, 330, smoothstep(.04, .96, pingpong(_train_t, 1.0))), 9.75, 132)
 

@@ -96,6 +96,7 @@ func _ready() -> void:
 			"free": Input.action_release(w[1])
 			"wait": await _wait(float(w[1]))
 			"foe": Foe.spawn(main, w[1], Vector3(float(w[2]), Plan.ground(float(w[2]), float(w[3])), float(w[3])), float(w[4]) if w.size() > 4 else 0.0)
+			"sky": Weather.force = w[1]; Game.world.air.settle(); Game.world.air._bolt = 99.0
 			"hour": Game.s.hour = float(w[1])
 			"do":
 				var e := Expression.new(); e.parse(line.substr(line.find("do ") + 3), ["h", "g", "m"]); print(line, " -> ", e.execute([h, Game, main], h))

@@ -31,4 +31,5 @@ func step(_dt: float) -> void:
 		Game.fx.puff(f.global_position + Vector3(0, 1, 0), 6, Color("5a5468"), 1.0, 3.0)
 
 
+func last_one() -> bool: return wave == WAVES[kind].size() - 1 and foes_left() == 0
 func status() -> String: return "Wave %d of 3, %d left" % [wave + 1, foes_left()] if wave >= 0 else ""

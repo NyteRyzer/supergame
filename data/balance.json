@@ -162,6 +162,34 @@
    "xp": 450,
    "time": 400,
    "weight": 0
+  },
+  "meteor": {
+   "name": "Meteor",
+   "bounty": 420,
+   "xp": 260,
+   "time": 62,
+   "weight": 1
+  },
+  "train": {
+   "name": "Runaway train",
+   "bounty": 260,
+   "xp": 170,
+   "time": 75,
+   "weight": 2
+  },
+  "bomb": {
+   "name": "Ticking bomb",
+   "bounty": 230,
+   "xp": 150,
+   "time": 65,
+   "weight": 2
+  },
+  "jets": {
+   "name": "Jetpack gang",
+   "bounty": 250,
+   "xp": 160,
+   "time": 170,
+   "weight": 2
   }
  },
  "hero": {
@@ -182,7 +210,11 @@
   "wave": 30,
   "wave_cost": 25,
   "slam_cost": 20,
-  "boost_cost": 12
+  "boost_cost": 12,
+  "whirl_cost": 30,
+  "flare_cost": 30,
+  "whirl": 9,
+  "flare": 12
  },
  "levels": {
   "base": 120,
@@ -400,6 +432,86 @@
     "The whole block feels it."
    ]
   },
+  "whirl": {
+   "name": "Whirlwind",
+   "start": 0,
+   "key": "whirl",
+   "blurb": "Spin into a tornado, pull everyone in, then throw them out.",
+   "cost": [
+    260,
+    180,
+    320,
+    500
+   ],
+   "power": [
+    0,
+    1,
+    1.35,
+    1.75,
+    2.3
+   ],
+   "reach": [
+    0,
+    7,
+    8.5,
+    10,
+    12.5
+   ],
+   "time": [
+    0,
+    1.5,
+    1.8,
+    2.1,
+    2.5
+   ],
+   "notes": [
+    "Pull in a crowd and throw it across the street.",
+    "Catches anyone close by.",
+    "Spins longer and reaches farther.",
+    "Picks up cars.",
+    "Strong enough to clear a square."
+   ]
+  },
+  "flare": {
+   "name": "Sunflare",
+   "start": 0,
+   "key": "flare",
+   "blurb": "Let all the sunlight out at once. Nobody sees straight for a while.",
+   "cost": [
+    240,
+    160,
+    300,
+    480
+   ],
+   "reach": [
+    0,
+    15,
+    19,
+    24,
+    32
+   ],
+   "stun": [
+    0,
+    2.6,
+    3.3,
+    4.1,
+    5.2
+   ],
+   "power": [
+    0,
+    1,
+    1.5,
+    2.1,
+    3.0
+   ],
+   "notes": [
+    "Daze every crook around you at once.",
+    "Dazes for two and a half seconds and shorts out drones.",
+    "Brighter and longer.",
+    "Burns machines badly.",
+    "A second noon."
+   ]
+  },
   "heat": {
    "name": "Daybreak",
    "start": 0,
@@ -518,6 +630,32 @@
     "35 extra seconds, and the call tells you how many are in danger.",
     "55 extra seconds."
    ]
+  }
+ },
+ "difficulty": {
+  "easy": {
+   "name": "Easygoing",
+   "line": "Hits hurt less and the clock is kind. Pay is a little lower.",
+   "take": 0.6,
+   "foe": 0.8,
+   "clock": 1.35,
+   "pay": 0.9
+  },
+  "normal": {
+   "name": "Heroic",
+   "line": "The way it was drawn.",
+   "take": 1.0,
+   "foe": 1.0,
+   "clock": 1.0,
+   "pay": 1.0
+  },
+  "hard": {
+   "name": "Legendary",
+   "line": "Tougher crooks, harder hits, less time, better pay.",
+   "take": 1.5,
+   "foe": 1.35,
+   "clock": 0.8,
+   "pay": 1.25
   }
  }
 }

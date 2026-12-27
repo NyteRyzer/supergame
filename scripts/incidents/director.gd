@@ -42,6 +42,9 @@ static func _make(kind: String) -> Incident:
 		"fire": return Blaze.new()
 		"scaffold": return ScaffoldFall.new()
 		"airliner": return Airliner.new()
+		"meteor": return Meteor.new()
+		"train": return RunawayTrain.new()
+		"bomb": return Bomb.new()
 		"raid1", "raid2", "raid3": return Raid.new()
 	return Crooks.new()
 
@@ -59,10 +62,10 @@ func mirror(kind: String, p: Vector3, _sd: int, limit: float) -> void:
 
 func call_out(kind: String, at := Vector3.INF) -> Incident:
 	if Net.guest(): return null
-	if Net.hosting() and not kind.begins_with("raid") and not kind in ["mugging", "robbery", "machine"]: kind = ["mugging", "robbery", "machine"][randi() % 3]
+	if Net.hosting() and not kind.begins_with("raid") and not kind in ["mugging", "robbery", "machine", "jets"]: kind = ["mugging", "robbery", "machine", "jets"][randi() % 4]
 	var i := _make(kind); i.kind = kind
 	i.pos = at if at != Vector3.INF else Vector3(-88, Plan.CURB, 34.6) if kind == "robbery" and randf() < .6 else Incident.spot()
-	i.limit = float(Rules.bal().incidents[kind].time) + (Game.stat("hear", "head") if Game.tier("hear") > 0 else 0.0) + Game.hero.global_position.distance_to(i.pos) * .02
+	i.limit = float(Rules.bal().incidents[kind].time) * Game.hard("clock") + (Game.stat("hear", "head") if Game.tier("hear") > 0 else 0.0) + Game.hero.global_position.distance_to(i.pos) * .02
 	i.time = i.limit; add_child(i); now = i
 	i.begin()
 	if i.time <= .02: i.queue_free(); now = null; next = 1.0; return null      # nowhere suitable for this one
@@ -80,7 +83,7 @@ func settle(i: Incident, ok: bool) -> void:
 	var cash := 0; var xp := 0
 	var there := i.arrived
 	if ok and there:
-		cash = Rules.bounty(i.kind, grade, Game.s.path); xp = int(Rules.bal().incidents[i.kind].xp * (.6 + .5 * grade))
+		cash = int(Rules.bounty(i.kind, grade, Game.s.path) * Game.hard("pay")); xp = int(Rules.bal().incidents[i.kind].xp * (.6 + .5 * grade))
 		if Game.hero.suited or Game.hero.masked: Game.s.rep += int(4 + grade * 6)
 		else: cash = int(cash * .5)
 		Game.s.saves += 1; Game.pay(cash, i.title() + (" stopped" if i is Crooks or i is Chase else ": everyone safe")); Game.gain("hero", xp)

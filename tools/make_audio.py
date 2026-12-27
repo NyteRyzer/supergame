@@ -84,6 +84,9 @@ SFX = {
  "shutter": lambda: mix((0, filt(noise(.03), 1500) * env(.03, .001, 80)), (.07, filt(noise(.05), 900, 6000) * env(.05, .001, 60))), "ring": lambda: mix((0, bell(1175, .5, 8)), (.05, bell(1760, .6, 7))),
  "go": lambda: mix((0, tone(440, .15) * env(.15, .005, 9)), (.22, tone(440, .15) * env(.15, .005, 9)), (.44, tone(880, .5) * env(.5, .005, 5))), "sew": lambda: mix(*[(i * .055, filt(noise(.03), 800, 4500) * env(.03, .001, 70) + metal(.03, [900], 40) * .3) for i in range(11)]),
  "door": lambda: mix((0, metal(.12, [700, 1240], 26) * .4), (.1, boomy(.25, 100, 16, 900))), "sleep": lambda: mix(*[(i * .3, bell(f, 1.0, 3.5) * .5) for i, f in enumerate([659, 587, 494, 392])]),
+ "thunder": lambda: verb(mix((0, filt(noise(.35), 500, 5000) * env(.35, .002, 12) * .6), (.06, boomy(2.6, 34, 1.7, 420) * 1.2), (.5, boomy(1.8, 29, 2.2, 300) * .8), (1.1, filt(noise(1.8), 30, 240) * env(1.8, .2, 2) * 1.6)), .9, .35),
+ "meow": lambda: (lambda x: filt(sum(np.sin(2 * np.pi * np.cumsum((520 + 330 * np.sin(np.pi * np.minimum(x / .5, 1)) ** 1.3) * k) / SR) / k ** 1.1 for k in range(1, 8)), 500, 4200) * np.sin(np.pi * np.clip(x / .55, 0, 1)) ** .7)(t(.55)) * .6,
+ "camera": lambda: mix((0, filt(noise(.03), 1500, 8000) * env(.03, .001, 90)), (.07, filt(noise(.05), 900, 6000) * env(.05, .001, 60)), (.12, sweep(3000, 5200, .3) * env(.3, .05, 9) * .12)),
  "bus": lambda: mix((0, filt(noise(.7), 1800) * env(.7, .02, 6) * .5), (.3, filt(saw(62, 1.2), None, 400) * np.minimum(t(1.2) / .3, 1) * np.exp(-1.4 * t(1.2)))),
 }
 
@@ -93,6 +96,8 @@ LOOPS = {
  "wind": lambda: loop(filt(noise(6), 180, 1500) * (1 + .3 * np.sin(2 * np.pi * .35 * t(6)))),
  "city": lambda: loop(filt(noise(12), 60, 420) * .9 + filt(noise(12), 400, 1500) * .12 + mix((0, np.zeros(12 * SR)), (2.2, filt(saw(330, .35) + saw(415, .35), None, 1200) * .05), (7.6, filt(saw(294, .5) + saw(370, .5), None, 900) * .04), (9.8, filt(saw(294, .2), None, 900) * .04))[:12 * SR]),
  "country": lambda: loop(filt(noise(12), 150, 700) * .35 + mix((0, np.zeros(12 * SR)), *[(rng.uniform(.5, 11), sweep(2600 + rng.uniform(-500, 900), 3300, .11) * env(.11, .01, 18) * .22) for _ in range(26)])[:12 * SR]),
+ "rain": lambda: loop(filt(noise(7), 900, 7500) * .5 + filt(noise(7), 200, 900) * .25 + mix((0, np.zeros(7 * SR)), *[(rng.uniform(.1, 6.8), sweep(rng.uniform(1600, 3400), rng.uniform(900, 1500), .035) * env(.035, .001, 80) * rng.uniform(.1, .45)) for _ in range(170)])[:7 * SR]),
+ "train": lambda: loop(filt(noise(4), 60, 380) * .8 + mix((0, np.zeros(4 * SR)), *[(i * .5 + d, (boomy(.12, 90, 26, 1200) + metal(.12, [700, 1240], 30) * .4) * .5) for i in range(8) for d in (0, .13)])[:4 * SR]),
  "engine": lambda: loop(fold(saw(70, 3) * .6 + filt(noise(3), 60, 500), 1.2)),
 }
 

@@ -120,6 +120,10 @@ static func can_lift(kind: String, strength: int) -> bool:
 	return strength >= int(bal().weights.get(kind, 1))
 
 
+## How hard the city hits back. how is one of the names in the balance sheet.
+static func hard(how: String, k: String) -> float: return float(bal().difficulty.get(how, bal().difficulty.normal)[k])
+
+
 # ------------------------------------------------------------------ progress
 static func xp_for(level: int) -> int:
 	var l: Dictionary = bal().levels
@@ -174,6 +178,8 @@ static func pick_incident(r: float, recent: Array, heroics: int) -> String:
 		if k == "machine" and heroics < 3: continue
 		if k == "robbery" and heroics < 1: continue
 		if k == "airliner" and heroics < 5: continue
+		if k in ["bomb", "train"] and heroics < 1: continue
+		if k in ["jets", "meteor"] and heroics < (2 if k == "jets" else 4): continue
 		pool[k] = float(bal().incidents[k].weight); t += pool[k]
 	r *= t
 	for k: String in pool:

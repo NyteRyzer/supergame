@@ -252,6 +252,26 @@ static func move_in(id: String) -> bool:
 	Game.s.home = id; Game.say("You live at %s now." % Rules.bal().homes[id].name, "good"); Goals.reached("moved"); Game.save(); return true
 
 
+## Straight to somewhere you already know. In the suit it is a flight nobody needs to see; otherwise it is a cab.
+func jump_to(nm: String, p: Vector3) -> void:
+	var h := Game.hero; var i := Game.director.now
+	if busy or h.mode == Hero.KO: return
+	if h.indoors: Game.say("Step outside first."); return
+	if (i and i.arrived) or races.on >= 0 or h.carrying or h.held or h.gripped: Game.say("Finish what you are doing first."); return
+	if not h.suited and not _spend(int(Rules.bal().bus.fare), "Cab fare"): return
+	var d := h.center_dist(p); busy = true; h.frozen = true; h.auto = {}; Sfx.play("takeoff" if h.suited else "bus"); if i: i.time -= d / 72.0
+	for r in [0.0, 14.0, 26.0, 40.0, 60.0]:      # on the bank, not at the bottom of the pond
+		var found := false
+		for a in 8: var q := p + Vector3(r, 0, 0).rotated(Vector3.UP, a * TAU / 8 + .4); if not Plan.is_water(q.x, q.z) and Plan.ground(q.x, q.z) > -.6: p = q; found = true; break
+		if found: break
+	await Game.hud.fade_through(func() -> void:
+		Game.skip(clampf(d / 9000.0, .04, .7)); var hit := h.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 700, p.z), Vector3(p.x, -30, p.z), 1)); var wet: bool = Plan.is_water(p.x, p.z) and (hit.is_empty() or hit.position.y < 1.0)
+		h.velocity = Vector3.ZERO; h.global_position = Vector3(p.x, maxf(Plan.ground(p.x, p.z), hit.position.y if not hit.is_empty() else -99.0) + .1, p.z)
+		if wet: var q := Plan.road_near(p)[0] as Vector3; h.global_position = q + Vector3(0, .1, 0)
+		h.set_mode_walk(); h.eye.snap(); await get_tree().create_timer(.6).timeout, nm)
+	h.frozen = false; busy = false; Game.bump("jumps")
+
+
 func _bus(id: String) -> void:
 	if not _spend(int(Rules.bal().bus.fare), "Bus fare"): return
 	var h := Game.hero; busy = true; h.frozen = true; Sfx.play("bus")

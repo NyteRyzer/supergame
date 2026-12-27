@@ -37,6 +37,10 @@ func foe(k: String, p: Vector3, yaw := 0.0) -> Foe:
 	var f := Foe.spawn(Game.director, k, p, yaw); foes.append(f); f.net_id = foes.size(); return f
 
 
+## Did that settle the fight?
+func last_one() -> bool: return false
+
+
 func foes_left() -> int:
 	var n := 0
 	for f: Variant in foes:
@@ -105,6 +109,7 @@ func heat(_p: Vector3, _dt: float) -> void: pass
 func vehicle_stopped(_c: Car) -> void: pass
 func vehicle_gone(_c: Car) -> void: pass
 func holding() -> bool: return false
+func view() -> float: return 0.0      # how much further back the camera stands while something is being held
 
 
 # ------------------------------------------------------------------ shared cities
@@ -125,6 +130,7 @@ func told(e: Array) -> void:
 		match e[0]:
 			"hit": if e.size() >= 6: f.hit(clampf(float(e[2]), 0, 400), (e[3] as Vector3).limit_length(60), bool(e[4]), str(e[5]))
 			"burn": f.burn(clampf(float(e[2]), 0, 40))
+			"daze": f.daze(clampf(float(e[2]), 0, 8))
 			"ice": f.freeze(clampf(float(e[2]), 0, 1))
 		return
 

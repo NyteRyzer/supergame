@@ -118,7 +118,7 @@ func _draw() -> void:
 
 static func paint(ci: CanvasItem, id: String, p: Vector2, r: float, al: float, down: bool) -> void:
 	var b: Array = BTNS[id]; var f := Color(b[5]); var pick: String = Game.hero.pick if Game.hero else "wave"; var t: String = b[4]
-	if id == "cast": t = {"wave": "SHOCK", "slam": "SLAM", "heat": "HEAT", "frost": "FROST"}[pick]
+	if id == "cast": t = {"wave": "SHOCK", "slam": "SLAM", "heat": "HEAT", "frost": "FROST", "whirl": "WHIRL", "flare": "FLARE"}[pick]
 	ci.draw_circle(p + Vector2(0, 4 if not down else 0), r + 3, Color(Ink.LINE, al)); ci.draw_circle(p, r, Color(f.lightened(.3) if down else f, al)); var s := clampi(int(r * 1.5 / maxf(t.length() * .42, 1.6)), 11, 26); Ink.text(ci, p + Vector2(0, s * .36), t, s, Color(Ink.LINE if f.get_luminance() > .45 else Ink.PAPER, minf(al + .2, 1)), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 	if id == "cast" and Game.hero and Game.hero._cd.get(pick, 0.0) > 0.0: ci.draw_arc(p, r - 3, -PI / 2, -PI / 2 + TAU * clampf(Game.hero._cd[pick] / 1.4, 0, 1), 24, Color(Ink.LINE, al), 6)
 

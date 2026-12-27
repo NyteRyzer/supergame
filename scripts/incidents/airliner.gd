@@ -41,6 +41,7 @@ func _aim() -> void:
 
 func nose() -> Vector3: return plane.global_position + plane.global_basis * Vector3(0, -2.7, -12.5)
 func marks() -> Array: return [nose()]
+func view() -> float: return 9.0
 func holding() -> bool: return grip and not over
 func status() -> String: return "84 aboard" if not grip else "Steady: %d%%" % int(level * 100.0)
 

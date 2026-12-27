@@ -111,7 +111,11 @@ func _state(p: Vector3, v: Vector3, yaw: float, x: Array) -> void:
 ## A strike or gesture, so friends see the punch and not just the result.
 func acted(a: String) -> void: if _on: _act.rpc(a)
 @rpc("any_peer", "call_remote", "reliable")
-func _act(a: String) -> void: var q: Variant = peers.get(multiplayer.get_remote_sender_id()); if q != null and Hero.STRIKES.has(a): q.hero._start(a)
+func _act(a: String) -> void:
+	var q: Variant = peers.get(multiplayer.get_remote_sender_id()); if q == null: return
+	if Hero.STRIKES.has(a): q.hero._start(a)
+	elif a == "whirl": q.hero._whirl = 1.5
+	elif a == "burst": q.hero._sunburst()
 
 
 @rpc("authority", "call_remote", "reliable")

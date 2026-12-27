@@ -188,11 +188,28 @@ static func strike(r: Rig, kind: String, k: float) -> void:
 			for i in 2:
 				r.arm(i, 74, 78 * w + 2, 0); r.elbow(i, 24 * (1 - s) + 6)
 			r.grip(.05); r.leg(0, -22, 18, -10, 12, 12); r.leg(1, 34, 40, 6, 8); r.toff.y = -.1
+		"flare":
+			r.b(Rig.PELVIS, 4 * s, 0, 0); r.torso(-26 * w + 24 * s); r.head(-22 * w + 16 * s)
+			for i in 2: r.arm(i, 74 * w + 26 * s, 6 + 62 * s, 30 * w); r.elbow(i, 118 * w + 10 * s, 24 * w); r.wrist(i, -30 * s)
+			r.grip(1.0 - s); r.leg(0, -12, 14, -8 * s, 9, 12); r.leg(1, 20, 26, 0, 9); r.toff.y = -.12 * w + .03 * s
 		"slam":
 			r.torso(22 * w - 46 * s); r.head(10 * s)
 			for i in 2:
 				r.arm(i, 176 * w + 62 * s, 6); r.elbow(i, 54 * w + 8)
 			r.leg(0, 60, 86, 8, 10); r.leg(1, 34, 90, 30, 12); r.toff.y = -.36 * s
+
+
+## Arms out, one knee up, going round.
+static func whirl(r: Rig, t: float) -> void:
+	r.rest_pose(); r.torso(5, 0, sin(t * 9.0) * 3.0); r.head(-4); r.leg(0, 40, 82, -30, 6); r.leg(1, -4, 6, -34, 3)
+	for i in 2: r.arm(i, 6, 84 + sin(t * 9.0 + i * PI) * 5.0); r.elbow(i, 8); r.wrist(i, 0)
+	r.grip(.1); r.toff.y = .06
+
+
+## Blinded: hands over the eyes, swaying about.
+static func dazed(r: Rig, t: float) -> void:
+	r.rest_pose(); var w := sin(t * 3.1); r.torso(-13 + 4 * w, 6 * w, 9 * sin(t * 2.3)); r.head(-14, 12 * w)
+	r.arm(0, 92, 8, 34); r.elbow(0, 128, 30); r.arm(1, 60 + 10 * w, 44); r.elbow(1, 40); r.leg(0, 12 + 7 * w, 26, 0, 9); r.leg(1, -6 - 7 * w, 18, 0, 11); r.grip(.2); r.toff.y = -.05
 
 
 static func block(r: Rig, t: float) -> void:

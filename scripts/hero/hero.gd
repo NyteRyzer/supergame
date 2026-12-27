@@ -3,8 +3,9 @@ extends CharacterBody3D
 ## The player, in a cape or out of one. Remote players use the same body with local = false.
 
 enum { WALK, AIR, FLY, KO }
-const STRIKES := {"jab": [.30, .38], "cross": [.32, .38], "kick": [.42, .40], "upper": [.46, .38], "heavy": [.60, .40], "clap": [.55, .40], "swing": [.62, .55], "throw": [.42, .45]}
+const STRIKES := {"jab": [.30, .38], "cross": [.32, .38], "kick": [.42, .40], "upper": [.46, .38], "heavy": [.60, .40], "clap": [.55, .40], "swing": [.62, .55], "throw": [.42, .45], "flare": [.66, .45]}
 const CHAIN := ["jab", "cross", "kick", "upper"]
+const CYCLE := ["wave", "slam", "whirl", "flare", "heat", "frost"]
 
 signal hp_changed
 signal used(power: String)
@@ -81,6 +82,12 @@ var _load_warn := 0.0
 var slip := Vector3.ZERO      # from where the hero really is to where the body is drawn, between two physics steps
 var _from := Vector3.ZERO
 var _cur := Vector3.ZERO
+var auto := {}               # flying itself somewhere: {name, pos, call}
+var _lift := 0.0             # extra height the autopilot has taken to clear what is ahead
+var _whirl := 0.0            # seconds of spinning left
+var _whirl_t := 0.0
+var _guard_t := 9.0          # how long the guard has been up
+var _crit := 0.0             # the next blow after a close call lands twice as hard
 var climb := Vector3.ZERO    # running up a wall: the way that wall faces
 var _acc := Vector3.ZERO     # how hard the body is being pushed about, smoothed, in its own directions
 var _v0 := Vector3.ZERO
@@ -188,13 +195,16 @@ func _physics_process(dt: float) -> void:
 		_want = ""; _rush = false
 		if not cruise: fast = false
 	if frozen or indoors or mode == KO: cruise = false
+	if indoors or mode == KO or (mode != FLY and _fly_t > .5): auto = {}
 	blocking = not busy_now and Input.is_action_pressed("block") and not (Game.pad and mode == FLY) and held == null and carrying == null and mode != KO and not indoors
+	_guard_t = _guard_t + dt if blocking else 0.0; _crit = maxf(_crit - dt, 0.0)
 	match mode:
 		WALK, AIR: _on_foot(dt, mv, busy_now)
 		FLY: _in_air(dt, mv, busy_now)
 		KO:
 			velocity.x = move_toward(velocity.x, 0, 12 * dt); velocity.z = move_toward(velocity.z, 0, 12 * dt); velocity.y -= 24 * dt; move_and_slide(); _floor()
 	_sustain(dt, busy_now)
+	if _whirl > 0.0: _spin(dt)
 	_near_t -= dt
 	if _near_t < 0.0: _near_t = .12; _near = _look_for_grab()
 
@@ -213,13 +223,46 @@ func _pace(dt: float, mv: Vector2) -> Vector2:
 		if tap: fast = not fast or _rush
 	else: fast = down
 	if indoors: return mv
-	if Input.is_action_just_pressed("cruise"):
+	if Input.is_action_just_pressed("cruise") and (not auto.is_empty() or (mode == FLY and not cruise and _ahead())): Sfx.play("tick")
+	elif Input.is_action_just_pressed("cruise"):
 		cruise = not cruise
 		if not cruise: fast = down
 		Sfx.play("tick")
 	elif cruise and (Input.is_action_just_pressed("back") or Input.is_action_just_pressed("fwd")): cruise = false; fast = down
 	if cruise: mv = Vector2(mv.x, -1.0).limit_length(1.0)
 	return mv
+
+
+## Somewhere marked and roughly in front of you: the cruise key flies there. Pressed again, it stops.
+func _ahead() -> bool:
+	var to := {}
+	if Game.director.now and Game.director.tracking: to = {"name": Game.director.now.title(), "pos": Game.director.now.pos, "call": true}
+	elif Game.s.way.has("x"): to = {"name": Game.s.way.name, "pos": Vector3(Game.s.way.x, 0, Game.s.way.z), "call": false}
+	if to.is_empty() or (to.pos - global_position).normalized().dot(eye.forward()) < .5 or center_dist(to.pos) < 120.0: return false
+	autopilot(to.name, to.pos, to.call); return true
+
+
+func autopilot(nm: String, p: Vector3, call_ := false) -> void:
+	if indoors or mode == KO: return
+	if not suited: change()
+	cruise = false; auto = {"name": nm, "pos": p, "call": call_}; _lift = 0.0
+	if mode != FLY: take_off()
+	if Game.bump("autopilots") == 1: Game.say("Autopilot to %s. Steer at any time to take over." % nm, "good")
+
+
+## Up, over whatever is in the way, and down again near the end.
+func _steer_home(dt: float) -> Vector3:
+	if auto.call:
+		if Game.director.now == null: auto = {}; return Vector3.ZERO
+		auto.pos = Game.director.now.pos
+	var p := global_position; var to: Vector3 = auto.pos - p; to.y = 0; var d := to.length()
+	if d < 16.0: auto = {}; Sfx.play("good"); return Vector3.ZERO
+	var f := to / d; var o := chest(); var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + f * minf(130.0, d) - Vector3(0, 4, 0), 1)); var near := 999.0
+	if not hit.is_empty(): near = o.distance_to(hit.position); _lift += dt * 130.0
+	else: _lift = maxf(_lift - dt * 22.0, 0.0)
+	var high := Plan.ground(p.x, p.z) + clampf(d * .35, 12.0, 160.0) + _lift; var up := clampf((high - p.y) / 30.0, -.7, 1.0)
+	eye.yaw = lerp_angle(eye.yaw, atan2(-f.x, -f.z), 1.0 - exp(-1.4 * dt)); eye.pitch = lerpf(eye.pitch, -.24, 1.0 - exp(-1.0 * dt))
+	return (f * (minf(d / 110.0 + .15, 1.0) * clampf((near - 12.0) / 60.0, 0.0, 1.0)) + Vector3.UP * up).limit_length(1.0)
 
 
 func _buttons(dt: float) -> void:
@@ -243,9 +286,14 @@ func _buttons(dt: float) -> void:
 		if Input.is_action_just_pressed(q): _cycle(1 if q == "next_power" else -1)
 	if Input.is_action_just_pressed("wave"): pick = "wave"; shockfront()
 	if Input.is_action_just_pressed("slam"): pick = "slam"; cornerstone()
+	if Input.is_action_just_pressed("whirl"): pick = "whirl"; whirlwind()
+	if Input.is_action_just_pressed("flare"): pick = "flare"; sunflare()
 	if Input.is_action_just_pressed("cast"):
-		if pick == "wave": shockfront()
-		elif pick == "slam": cornerstone()
+		match pick:
+			"wave": shockfront()
+			"slam": cornerstone()
+			"whirl": whirlwind()
+			"flare": sunflare()
 	if Input.is_action_just_pressed("sight"): blueprint()
 	if Input.is_action_just_pressed("suit"): change()
 	if Input.is_action_just_pressed("mask"): toggle_mask()
@@ -276,7 +324,7 @@ func _moves(dt: float) -> void:
 
 
 func _cycle(d: int) -> void:
-	var have := ["wave", "slam", "heat", "frost"].filter(func(id: String) -> bool: return Game.tier(id) > 0)
+	var have := CYCLE.filter(func(id: String) -> bool: return Game.tier(id) > 0)
 	pick = have[posmod(have.find(pick) + d, have.size())]; Sfx.play("tick")
 
 
@@ -287,6 +335,7 @@ func ready_for(id: String, wait: float) -> bool:
 
 
 func spend(n: float) -> bool:
+	if Game.style.over > 0.0: return true
 	if charge < n:
 		if _t > _load_warn: _load_warn = _t + 2.5; Game.say("Not enough Load. Land hits or keep moving to build it.", "note")
 		return false
@@ -435,8 +484,12 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if not busy_now:
 		dir.y += (1.0 if Input.is_action_pressed("jump") else 0.0) - Input.get_action_strength("sink")
 	dir = dir.limit_length(1.0)
+	if not auto.is_empty():
+		if dir.length() > .3 or act != "" or blocking or bracing > .1 or Input.is_action_pressed("dodge"): auto = {}
+		else: dir = _steer_home(dt)
+	var quick := fast or not auto.is_empty()
 	var mul := Game.stat("flight", "speed")
-	var top: float = (h.fly_fast if fast else h.fly) * mul
+	var top: float = (h.fly_fast if quick else h.fly) * mul
 	if held and held.is_car(): top = minf(top, 46.0 * mul)
 	if carrying: top = minf(top, 40.0)
 	if blocking: top *= .3
@@ -455,7 +508,7 @@ func _in_air(dt: float, mv: Vector2, busy_now: bool) -> void:
 	if _dodge > 0.0: velocity = velocity.move_toward(_dodge_dir * 46.0, 700.0 * dt)
 	elif boost_k > .1: velocity = steer(velocity, dir, 2.6, dt).move_toward(dir * top, 260.0 * dt)
 	elif dir.length() < .1: velocity = toward(velocity, Vector3.ZERO, 12.0, 2.7, dt)
-	else: velocity = toward(steer(velocity, dir, lerpf(6.0, 3.2, clampf(velocity.length() / 80.0, 0, 1)), dt), dir * top, 14.0, 1.9 if fast else 3.0, dt)
+	else: velocity = toward(steer(velocity, dir, lerpf(6.0, 3.2, clampf(velocity.length() / 80.0, 0, 1)), dt), dir * top, 14.0, 1.9 if quick else 3.0, dt)
 	if act != "" and is_instance_valid(_target): _lunge(dt, 1.35)
 	var before := velocity
 	move_and_slide()
@@ -564,7 +617,7 @@ func _strike_frame() -> void:
 
 
 func dmg(base: float) -> float:
-	return Rules.damage(base, Game.level()) * Game.stat("strength", "damage")
+	return Rules.damage(base, Game.level()) * Game.stat("strength", "damage") * (1.6 if Game.style.over > 0.0 else 1.0)
 
 
 func _punch() -> void:
@@ -577,6 +630,7 @@ func _punch() -> void:
 		var push := (f.global_position - global_position); push.y = 0; push = push.normalized()
 		push = push * (17.0 if act == "heavy" else 7.0 if act == "upper" else 2.6) + Vector3(0, 5.0 if act == "heavy" else 8.5 if act == "upper" else .6, 0)
 		var sp := clampf(velocity.length() / 60.0, 0, 1)
+		if _crit > 0.0: _crit = 0.0; sp += 1.0; heavy = true; push = push * 1.6 + Vector3(0, 3, 0)
 		if f.hit(dmg(Rules.bal().hero["heavy" if act == "heavy" else "light"]) * (1.5 if act == "upper" else 1.0) * (1.0 + sp), push, heavy, "punch"):
 			_landed(f.center(), heavy, f.metal)
 		return
@@ -591,6 +645,80 @@ func _landed(p: Vector3, heavy: bool, metal := false) -> void:
 		Game.fx.word("metal" if metal else "heavy", p + Vector3(0, 1.35, 0), 1.25, true); Game.fx.hit(p, 1.9, Fx.STEEL if metal else Fx.HOT, metal); Game.fx.puff(p, Fx.much(6), Color("fff3dc"), .4, 6.0); shake(.55); eye.impact(1.0, p); Game.hitstop(.085); Sfx.play("hit_heavy")
 	else:
 		Game.fx.word("metal" if metal else "light", p + Vector3(randf_range(-.5, .5), 1.1, 0), .8, true); Game.fx.hit(p, 1.0, Fx.STEEL if metal else Fx.HOT, metal); eye.kick(.3); shake(.2); Game.hitstop(.035); Sfx.play("clank" if metal else "hit")
+
+
+func _locked(id: String) -> bool:
+	if Game.tier(id) > 0: return false
+	Game.say("%s is not unlocked yet. Learn it on your phone under Powers." % Rules.bal().powers[id].name, "note"); return true
+
+
+## The guard went up at the very last moment: whatever came in goes back out.
+func _parry(from: Vector3) -> void:
+	_guard_t = 0.0; charge = minf(charge + 22.0, Rules.bal().hero.load_max); var d := (from - chest()).normalized(); var p := chest() + d * .8
+	var f := Foe.best(global_position, d, 45.0); Game.fx.say_burst("DENIED!", p + Vector3(0, 1.0, 0), 1.0); Game.fx.hit(p, 1.6, Fx.STEEL, true); Game.fx.ring(p, 3.0, Color("fffaf0"), d, .35); shake(.35); eye.kick(.5); Sfx.play("clank"); Game.rumble(.4, .7, .15); Game.slowmo(.25, .28)
+	if f:
+		var close_ := f.center().distance_to(chest()) < 5.0 + f.reach
+		if not close_: Game.fx.flare(p, (f.center() - p).normalized(), p.distance_to(f.center()), .08, .2, Fx.STEEL, .18)
+		f.hit(dmg(16.0), Vector3(d.x, 0, d.z).normalized() * (15.0 if close_ else 4.0) + Vector3(0, 6.0 if close_ else 1.0, 0), close_, "parry")
+	if Game.bump("parries") == 1: Game.say("Perfect guard! Raise your guard just as a blow lands and it goes back to them.", "good")
+
+
+## Something went through the space you were in a moment ago.
+func near_miss() -> void:
+	if not local or _cd.get("ace", 0.0) > 0.0: return
+	_cd["ace"] = 1.4; _crit = 1.8; charge = minf(charge + 18.0, Rules.bal().hero.load_max); Game.fx.say_burst(["TOO SLOW!", "MISSED!", "NOPE!"][randi() % 3], chest() + Vector3(0, 1.4, 0), .9); Game.fx.bubble(chest(), 3.2, "c88ad0", .4); eye.kick(.4); Sfx.play("dash"); Game.slowmo(.3, .7)
+	if Game.bump("aces") == 1: Game.say("Perfect dodge! Time slows, and your next blow lands twice as hard.", "good")
+
+
+## The last one goes down in slow motion, seen from the side.
+func finisher(f: Foe) -> void:
+	if not local or indoors or mode == KO or f.center().distance_to(chest()) > 16.0 or Net.online() or Game.quiet or not Game.opts.get("slowmo", true): return
+	eye.last_look(f); Game.slowmo(.2, 1.1)
+
+
+func whirlwind() -> void:
+	if indoors or carrying or held or gripped or _whirl > 0.0 or _locked("whirl"): return
+	if not ready_for("whirl", 1.2) or not spend(Rules.bal().hero.whirl_cost): return
+	_whirl = Game.stat("whirl", "time"); _whirl_t = 0.0; act = ""; emote = ""; power("whirl"); Net.acted("whirl"); Sfx.play("takeoff"); shake(.3); if Game.crowd: Game.crowd.scare(global_position, 14.0)
+
+
+func _spin(dt: float) -> void:
+	_whirl -= dt; _whirl_t -= dt; rig.rotation.y = wrapf(rig.rotation.y + dt * 27.0, -PI, PI) if _whirl > 0.0 else 0.0
+	if _whirl_t > 0.0 and _whirl > 0.0: return
+	var last := _whirl <= 0.0; _whirl_t = .15; var p := global_position; var reach := Game.stat("whirl", "reach") if local else 8.0; var low := p.y - Plan.ground(p.x, p.z) < 2.0
+	Game.fx.flare(p - Vector3(0, .6, 0), Vector3.UP, 4.2 + reach * .35, .8, reach * (.7 if last else .34), ["8fdbe0", "c8f0f4", "ffffff"], .34); Game.fx.ring(p + Vector3(0, randf_range(.2, 4.8), 0), reach * randf_range(.35, .8), Color("fffaf0") if randf() < .5 else Color("8fdbe0"), Vector3.UP, .3, .10)
+	if low and randf() < .6: Game.fx.puff(p + Vector3(randf_range(-2, 2), .2, randf_range(-2, 2)), 2, Color("e6dccb"), .7, 5.0)
+	if low and randf() < .35: Game.fx.chunks(p, 3, Color("8d8794"), .16, 9.0)
+	if last: Game.fx.ring(p + Vector3(0, .6, 0), reach * 1.3, Color("fffaf0"), Vector3.UP, .4, .16); Game.fx.word("WHOOOSH!", p + Vector3(0, 3.0, 0), 1.4); Sfx.play("clap"); shake(.6)
+	if not local: return
+	var pw := Game.stat("whirl", "power")
+	for e: Foe in Foe.all.duplicate():
+		var to := e.center() - chest(); var d := to.length(); var out := Vector3(to.x, 0, to.z).normalized()
+		if e.down or d > reach + e.reach: continue
+		if last: e.hit(dmg(Rules.bal().hero.whirl) * pw * 2.5, out * (17.0 + 3.0 * pw) + Vector3(0, 7, 0), true, "whirl")
+		else: e.hit(dmg(Rules.bal().hero.whirl) * pw * .42, Vector3.UP.cross(out) * 11.0 - out * clampf(d - 2.0, 0.0, 6.0) * 1.9 + Vector3(0, 4.6, 0), true, "spin")
+	if last:
+		if Game.traffic and Game.tier("whirl") >= 3: Game.traffic.quake(p, reach * .8, pw * .8)
+		if Game.director: Game.director.gust(chest(), fwd(), reach)
+
+
+func sunflare() -> void:
+	if indoors or carrying or held or gripped or act == "flare" or _locked("flare"): return
+	if not ready_for("flare", 1.8) or not spend(Rules.bal().hero.flare_cost): return
+	_start("flare"); power("flare"); Sfx.play("sight"); Game.fx.facing(Fx.LINES, chest(), 5.0, ["ffd23f", "fffaf0"], .3, true, 0.0)
+	await get_tree().create_timer(.28).timeout
+	if mode == KO: return
+	_sunburst(); Net.acted("burst"); var reach := Game.stat("flare", "reach"); var pw := Game.stat("flare", "power"); var secs := Game.stat("flare", "stun"); shake(.6); eye.impact(1.0, chest())
+	for e: Foe in Foe.all.duplicate():
+		if e.down or e.center().distance_to(chest()) > reach + e.reach: continue
+		var to := e.center() - chest(); to.y = 0
+		e.hit(dmg(Rules.bal().hero.flare) * pw * (2.4 if e.metal else 1.0), to.normalized() * 3.0, false, "flare"); e.daze(secs)
+	if Game.crowd: Game.crowd.wow(global_position, 30.0)
+
+
+func _sunburst() -> void:
+	var p := chest(); var reach := Game.stat("flare", "reach") if local else 16.0; Sfx.at("sonic", p); Game.fx.word("FWA-SHOOM!", p + Vector3(0, 2.4, 0), 1.5)
+	Game.fx.bubble(p, reach * .9, "fff3b0", .5); Game.fx.bubble(p, reach * .45, "ffd23f", .35); Game.fx.facing(Fx.STAR, p, 6.5, ["ff9a2a", "ffd23f", "fffbe6"], .34, true, 0.0); Game.fx.facing(Fx.LINES, p, 13.0, ["fffbe6", "ffd23f"], .5, true, 0.0); Game.fx.glints(p, 14, 5.0, ["ffd23f", "fff3b0", "ffffff"], .6); Game.fx.ring(p, reach, Color("ffd23f"), Vector3.UP, .5, .12)
 
 
 func shockfront() -> void:
@@ -702,7 +830,8 @@ func _sustain(dt: float, busy_now: bool) -> void:
 				elif charge > 1.0 or (was == id and charge > 0.0): beam = id
 	if beam != "":
 		emote = ""
-		charge -= Game.stat(beam, "drain") * dt; power(beam, true)
+		if Game.style.over <= 0.0: charge -= Game.stat(beam, "drain") * dt
+		power(beam, true)
 		if was != beam: Sfx.play("beam" if beam == "heat" else "breath"); power(beam)
 		if mode == WALK or velocity.length() < 12.0: _face(eye.forward(), dt, 16.0)
 	var hz := beam == "heat"
@@ -882,9 +1011,13 @@ func show_held(k: String) -> void:
 # ------------------------------------------------------------------ taking it
 func hurt(n: float, from: Vector3, push := 4.0) -> void:
 	if not local: Net.hurt(self, n, from, push); return
-	if mode == KO or indoors or _dodge > 0.0: return
+	if mode == KO or indoors: return
+	if _dodge > 0.0: near_miss(); return
+	if _whirl > 0.0: Game.fx.word("bullet", chest(), .6); Sfx.play("ping"); return
+	n *= Game.hard("take")
 	var to := from - global_position; to.y = 0
 	var front := to.normalized().dot(fwd()) > .1
+	if blocking and front and _guard_t < .26: _parry(from); return
 	if blocking and front:
 		charge = minf(charge + n * 1.1, Rules.bal().hero.load_max); Game.fx.word("bullet" if n < 12 else "metal", chest() + to.normalized() * .7, .6); Sfx.play("ping"); return
 	_since_hit = 0.0; _hurt_t = .28; _hurt_side = 1.0 if randf() < .5 else -1.0
@@ -902,7 +1035,7 @@ func hurt(n: float, from: Vector3, push := 4.0) -> void:
 
 
 func _go_down() -> void:
-	mode = KO; hp = 0; act = ""; beam = ""; boost_k = 0; tilt.rotation = Vector3.ZERO
+	mode = KO; hp = 0; act = ""; _whirl = 0.0; rig.rotation.y = 0.0; beam = ""; boost_k = 0; tilt.rotation = Vector3.ZERO
 	if held: held.throw(velocity, .4); held = null
 	if gripped: gripped.let_go(Vector3.ZERO); gripped = null
 	if carrying: carrying.set_down(global_position); carrying = null
@@ -1062,7 +1195,8 @@ func _pose(dt: float) -> void:
 		else: Poses.overhead(rig, flat < .4 and mode == WALK); face = "angry"
 	if gripped: rig.arm(0, 122, 8); rig.elbow(0, 12); rig.grip(1.0, 0); face = "angry"
 	if carrying: Poses.cradle(rig)
-	if bracing > .1: Poses.brace(rig, _t, bracing); face = "angry"; rate = 22.0
+	if bracing > 1.5: Poses.overhead(rig, mode != FLY); rig.torso(6 + sin(_t * 38.0) * .6); face = "angry"; rate = 22.0
+	elif bracing > .1: Poses.brace(rig, _t, bracing); face = "angry"; rate = 22.0
 	if beam != "" and act == "": rig.head(-4 if mode != FLY else 40); rig.torso(-9 if beam == "frost" else 4); face = "angry"
 	if act != "":
 		rate = 40.0; face = "angry"
@@ -1071,6 +1205,7 @@ func _pose(dt: float) -> void:
 		else: Poses.strike(rig, act, clampf(act_t, 0, 1))
 	elif _hurt_t > 0.0 and mode != KO: Poses.hurt(rig, 1.0 - _hurt_t / .28, _hurt_side); face = "closed"; rate = 30.0
 	if _dodge > 0.0: Poses.speed(rig, 1.0); rate = 40.0
+	if _whirl > 0.0 and mode != KO: Poses.whirl(rig, _t); rate = 24.0; face = "angry"
 	rig.expression(face)
 	rig.commit(dt, rate)
 

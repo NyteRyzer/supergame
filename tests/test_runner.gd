@@ -64,10 +64,10 @@ func _progress() -> void:
 
 
 func _calls() -> void:
-	for i in 40: ok("a first call is one you can handle", not Rules.pick_incident(i / 40.0, [], 0) in ["machine", "robbery", "airliner"])
+	for i in 40: ok("a first call is one you can handle", not Rules.pick_incident(i / 40.0, [], 0) in ["machine", "robbery", "airliner", "meteor", "jets", "bomb", "train"])
 	var seen := {}
 	for i in 400: seen[Rules.pick_incident(i / 400.0, [], 20)] = 1
-	eq("every ordinary emergency turns up", seen.size(), 8); ok("raids only come from the story", not seen.has("raid1"))
+	eq("every ordinary emergency turns up", seen.size(), 12); ok("raids only come from the story", not seen.has("raid1"))
 	ok("no repeats", Rules.pick_incident(0.01, ["mugging"], 9) != "mugging")
 	for g: Array in [[.96, "A+"], [.9, "A"], [.6, "C"], [.1, "D"]]: eq("grade", Rules.letter(g[0]), g[1])
 
@@ -140,7 +140,7 @@ func _controls() -> void:
 	for a: String in Game.KEYS:
 		var kinds := {}
 		for e in InputMap.action_get_events(a): kinds["pad" if e is InputEventJoypadButton or e is InputEventJoypadMotion else "keys"] = 1
-		if not a in ["map", "track", "wave", "slam", "heat", "frost", "cruise", "keys", "look_left", "look_right", "look_up", "look_down"]: ok("%s works from a controller" % a, kinds.has("pad"))
+		if not a in ["map", "track", "wave", "slam", "whirl", "flare", "heat", "frost", "cruise", "keys", "look_left", "look_right", "look_up", "look_down"]: ok("%s works from a controller" % a, kinds.has("pad"))
 		ok("%s works from keys or mouse" % a, kinds.has("keys"))
 		ok("%s has a name on the keyboard" % a, not Game.key_text(a) in ["", "None", a])
 		for t: Dictionary in [Game.PAD_TEXT, Game.TOUCH_TEXT]: ok("%s has a name in every scheme" % a, t.has(a) or a in ["fwd", "back", "left", "right", "next_power", "prev_power", "cruise", "keys", "look_left", "look_right", "look_up", "look_down"])

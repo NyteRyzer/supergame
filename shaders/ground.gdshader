@@ -33,6 +33,7 @@ void fragment() {
 		c = mix(c, white, zone * bars);
 		c = mix(c, white, ln(abs(b) - road - 4.9, 0.16, fb) * on * step(0.0, a * sign(b)));
 	}
+	c = weathered(c, wp, 1.0);
 	ALBEDO = haze(c, wp, CAMERA_POSITION_WORLD, 1.0);
 	ROUGHNESS = 1.0;
 }

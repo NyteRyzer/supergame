@@ -21,10 +21,11 @@ var director: Director
 var places: Places
 var main: Main
 var fx: Fx
+var style: Style
 var paused_clock := false
 var touch := false
 var quiet := false         # tests: no saving
-var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "shake": true, "flash": true, "rumble": true}
+var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "shake": true, "flash": true, "rumble": true, "slowmo": true, "hard": "normal"}
 
 
 func _init() -> void:
@@ -177,15 +178,15 @@ const KEYS := {
 	"fwd": [KEY_W], "back": [KEY_S], "left": [KEY_A], "right": [KEY_D], "jump": [KEY_SPACE], "sink": [KEY_C, KEY_CTRL], "fast": [KEY_SHIFT], "cruise": [KEY_Z],
 	"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN],
 	"light": [-MOUSE_BUTTON_LEFT, KEY_J], "heavy": [-MOUSE_BUTTON_RIGHT, KEY_K], "cast": [-MOUSE_BUTTON_MIDDLE, KEY_L], "dodge": [KEY_Q], "block": [KEY_R], "grab": [KEY_F], "use": [KEY_E],
-	"wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "next_power": [-MOUSE_BUTTON_WHEEL_DOWN], "prev_power": [-MOUSE_BUTTON_WHEEL_UP],
+	"wave": [KEY_1], "slam": [KEY_2], "heat": [KEY_3], "frost": [KEY_4], "sight": [KEY_5, KEY_V], "whirl": [KEY_6], "flare": [KEY_7], "next_power": [-MOUSE_BUTTON_WHEEL_DOWN], "prev_power": [-MOUSE_BUTTON_WHEEL_UP],
 	"suit": [KEY_T], "mask": [KEY_H], "fly": [KEY_X], "phone": [KEY_TAB, KEY_P], "map": [KEY_M], "track": [KEY_G], "keys": [KEY_F1], "menu": [KEY_ESCAPE],
 }
 const WALK_KEYS := {"fwd": KEY_UP, "back": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT}
 const PADS := {"jump": JOY_BUTTON_A, "grab": JOY_BUTTON_B, "use": JOY_BUTTON_B, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_LEFT_SHOULDER, "cast": JOY_BUTTON_RIGHT_SHOULDER, "fly": JOY_BUTTON_LEFT_STICK, "sight": JOY_BUTTON_RIGHT_STICK,
 	"suit": JOY_BUTTON_DPAD_UP, "mask": JOY_BUTTON_DPAD_DOWN, "prev_power": JOY_BUTTON_DPAD_LEFT, "next_power": JOY_BUTTON_DPAD_RIGHT, "phone": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START}
 const AXES := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "block": [JOY_AXIS_TRIGGER_LEFT, 1.0], "sink": [JOY_AXIS_TRIGGER_LEFT, 1.0], "fast": [JOY_AXIS_TRIGGER_RIGHT, 1.0]}
-const PAD_TEXT := {"jump": "A", "grab": "B", "use": "B", "light": "X", "heavy": "Y", "dodge": "LB", "cast": "RB", "wave": "RB", "slam": "RB", "heat": "RB", "frost": "RB", "sight": "R3", "fly": "L3", "suit": "D-pad up", "mask": "D-pad down", "phone": "View", "map": "View", "menu": "Menu", "block": "LT", "sink": "LT", "fast": "RT", "track": "View", "move": "Left stick", "look": "Right stick"}
-const TOUCH_TEXT := {"jump": "UP", "grab": "GRAB", "use": "USE", "light": "HIT", "heavy": "HEAVY", "dodge": "BOOST", "cast": "POWER", "wave": "POWER", "slam": "POWER", "heat": "POWER", "frost": "POWER", "suit": "SUIT", "mask": "MASK", "phone": "PHONE", "map": "MAP", "menu": "MENU", "block": "GUARD", "sink": "DOWN", "fast": "FAST", "fly": "FLY", "sight": "X-RAY", "track": "PHONE", "move": "Left thumb", "look": "Right thumb"}
+const PAD_TEXT := {"jump": "A", "grab": "B", "use": "B", "light": "X", "heavy": "Y", "dodge": "LB", "cast": "RB", "wave": "RB", "slam": "RB", "heat": "RB", "frost": "RB", "whirl": "RB", "flare": "RB", "sight": "R3", "fly": "L3", "suit": "D-pad up", "mask": "D-pad down", "phone": "View", "map": "View", "menu": "Menu", "block": "LT", "sink": "LT", "fast": "RT", "track": "View", "move": "Left stick", "look": "Right stick"}
+const TOUCH_TEXT := {"jump": "UP", "grab": "GRAB", "use": "USE", "light": "HIT", "heavy": "HEAVY", "dodge": "BOOST", "cast": "POWER", "wave": "POWER", "slam": "POWER", "heat": "POWER", "frost": "POWER", "whirl": "POWER", "flare": "POWER", "suit": "SUIT", "mask": "MASK", "phone": "PHONE", "map": "MAP", "menu": "MENU", "block": "GUARD", "sink": "DOWN", "fast": "FAST", "fly": "FLY", "sight": "X-RAY", "track": "PHONE", "move": "Left thumb", "look": "Right thumb"}
 
 var pad := false            # the last thing touched was a controller
 
@@ -333,7 +334,23 @@ func hitstop(secs: float) -> void:
 	if Net.online() or quiet: return
 	Engine.time_scale = .04
 	await get_tree().create_timer(secs, true, false, true).timeout
-	Engine.time_scale = 1.0
+	Engine.time_scale = _slow
+
+
+var _slow := 1.0
+var _slow_n := 0
+## Everything slows for a moment (in real seconds), then eases back.
+func slowmo(k: float, secs: float) -> void:
+	if Net.online() or quiet or not opts.get("slowmo", true): return
+	_slow_n += 1; var me := _slow_n; _slow = k; Engine.time_scale = k
+	await get_tree().create_timer(secs, true, false, true).timeout
+	for i in 6:
+		if me != _slow_n: return
+		_slow = lerpf(k, 1.0, (i + 1) / 6.0); Engine.time_scale = _slow; await get_tree().create_timer(.03, true, false, true).timeout
+
+
+## The chosen difficulty, as one number: "take", "foe", "clock" or "pay".
+func hard(k: String) -> float: return Rules.hard(opts.get("hard", "normal"), k)
 
 
 func crowd_look(p: Vector3) -> void:

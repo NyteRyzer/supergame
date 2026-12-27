@@ -26,10 +26,11 @@ var hour := 9.0
 var night := 0.0
 var inside := false
 var rooms: Node3D
+var air: Weather
 
 
 func build(progress: Callable) -> void:
-	_light()
+	_light(); air = Weather.new(); add_child(air)
 	Plan.build_heights()
 	_land()
 	await progress.call(.08)
@@ -85,6 +86,17 @@ static func _lerp_row(h: float) -> Array:
 	return []
 
 
+## Cloud takes the colour out of the day, and a flash of lightning puts it all back for a moment.
+func _dull(r: Array) -> void:
+	var k := air.cloud
+	if k > .01:
+		for i in [1, 2, 3, 7]:
+			var c: Color = r[i]; var g := c.get_luminance(); r[i] = c.lerp(Color(g * .92, g * .97, g * 1.06) * lerpf(.86, .95, night), k * (.72 if i != 3 else .55))
+		r[7] = (r[7] as Color).lerp((r[2] as Color).lightened(.10), k * .7); r[5] = (r[5] as Vector3) * (1.0 - .04 * k); r[6] = (r[6] as Vector3) * (1.0 - .46 * k) + Vector3(.02, .03, .06) * k
+	if air.fog > .3: r[3] = (r[3] as Color).lerp(Color("c9cfd6") if night < .5 else Color("4a4f72"), (air.fog - .3) * .9)
+	if air.flash > 0.0: r[5] = (r[5] as Vector3) + Vector3(.5, .5, .6) * air.flash; r[3] = (r[3] as Color).lerp(Color("dfe6ff"), air.flash * .6)
+
+
 var _sent := []              # what the sky was last set for
 
 
@@ -93,10 +105,10 @@ func set_hour(h: float) -> void:
 	hour = fposmod(h, 24.0)
 	if env == null: return
 	var cast := int(Game.opts.quality) > 0
-	if not _sent.is_empty() and absf(hour - _sent[0]) < .006 and _sent[1] == inside and _sent[2] == cast: return
-	_sent = [hour, inside, cast]
+	if not _sent.is_empty() and absf(hour - _sent[0]) < .006 and _sent[1] == inside and _sent[2] == cast and absf(_sent[3] - air.cloud) < .02 and absf(_sent[4] - air.fog) < .02 and _sent[5] == air.flash: return
+	_sent = [hour, inside, cast, air.cloud, air.fog, air.flash]
 	var r := _lerp_row(hour)
-	night = r[8]
+	night = r[8]; _dull(r)
 	var amb: Vector3 = r[5]; var lit: Vector3 = r[6]; var hz: Color = r[3]
 	# by day the sun climbs over from the east; the moon keeps a fixed high seat
 	var day := clampf((hour - 5.5) / 14.0, 0.0, 1.0)

@@ -58,7 +58,7 @@ func facing(kind: int, p: Vector3, size: float, cols: Array, t := .3, over := fa
 
 ## Everything a hit is made of: a star, dots behind it, lines flying off, and sparks if it was metal.
 func hit(p: Vector3, size: float, cols: Array, metal := false) -> void:
-	if Game.hud and Game.hud.combo > 2: size *= minf(1.0 + (Game.hud.combo - 2) * .05, 1.5)      # a good run of hits draws bigger
+	if Game.style and Game.style.n > 2: size *= minf(1.0 + (Game.style.n - 2) * .04, 1.5)      # a good run of hits draws bigger
 	facing(STAR, p, size, cols, .13 + size * .05); facing(LINES, p, size * 1.7, [cols[2], cols[1]], .16 + size * .05, true, .8)
 	if size > 1.0: facing(DOTS, p, size * 1.05, [cols[1]], .26, true, 0.0); facing(RING, p, size * 1.75, ["fffaf0", cols[1]], .30, true, .6)
 	if metal: sparks(p, much(int(10 * size)), 9.0 + size * 4.0)
@@ -223,6 +223,7 @@ class Beam extends MeshInstance3D:
 ## Stars going round the head of somebody who has had enough.
 class Dizzy extends Node3D:
 	var who: Rig
+	var life := 2.6
 	var t := 0.0
 	var _s: Array = []
 
@@ -230,9 +231,9 @@ class Dizzy extends Node3D:
 		var cam := get_viewport().get_camera_3d(); if cam == null: return
 		if _s.is_empty():
 			for i in 3: _s.append(Game.fx.shape(GLINT, global_position, .2, ["ffd23f", "ffd23f", "fff8d8"], 0.0)); _s[i].reparent(self); _s[i].material_override.set_shader_parameter("k", .5)
-		t += dt; if t > 2.6: queue_free(); return
+		t += dt; if t > life: queue_free(); return
 		var at := who.bone_global(Rig.HEAD).origin + Vector3(0, .34, 0)
-		for i in 3: var a := t * 5.0 + i * TAU / 3; _s[i].global_transform = Transform3D(cam.global_basis.scaled(Vector3.ONE * .19 * minf((2.6 - t) * 3.0, 1.0)), at + Vector3(cos(a) * .42, .08 * sin(a * 2.0), sin(a) * .42))
+		for i in 3: var a := t * 5.0 + i * TAU / 3; _s[i].global_transform = Transform3D(cam.global_basis.scaled(Vector3.ONE * .19 * minf((life - t) * 3.0, 1.0)), at + Vector3(cos(a) * .42, .08 * sin(a * 2.0), sin(a) * .42))
 
 
 ## A ribbon drawn behind a fist, a boot or a flying hero.

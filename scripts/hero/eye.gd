@@ -16,6 +16,7 @@ var _impact := 0.0
 var _print := 0.0
 var blue := 0.0              # Blueprint view, 0..1
 var cine: Array = []         # fixed shot [position, look at] used by cut scenes
+var _last: Array = []        # the finishing shot: [who, real seconds so far, which side]
 var _p := Vector3.ZERO
 var _head := Vector3.INF     # where the hero's head was drawn last frame
 var _roll := 0.0
@@ -71,6 +72,22 @@ func impact(v := 1.0, at := Vector3.INF) -> void:
 func kick(v: float) -> void: _kick = maxf(_kick, v)
 
 
+## Watches the last one fall from the side, then hands the view back.
+func last_look(f: Foe) -> void:
+	var h := target.chest(); var d := f.center() - h; d.y = 0; d = d.normalized() if d.length() > .3 else -flat().z; var side := d.cross(Vector3.UP)
+	_last = [f, 0.0, side if side.dot(flat().x) > 0.0 else -side]
+
+
+func _finish(dt: float) -> void:
+	_last[1] += dt / maxf(Engine.time_scale, .02); var t: float = _last[1]
+	if t > 1.35 or not is_instance_valid(_last[0]) or not cine.is_empty(): _last = []; return
+	var a := target.drawn() + Vector3(0, 1.1, 0); var b: Vector3 = (_last[0] as Foe).center(); b = a + (b - a).limit_length(7.0); var mid := a.lerp(b, .55)
+	var out: Vector3 = (_last[2] as Vector3).rotated(Vector3.UP, -.35 + t * .5); var far := 3.0 + a.distance_to(b) * .62; var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(mid, mid + out * far + Vector3(0, .5, 0), 1))
+	if not hit.is_empty(): far = maxf(mid.distance_to(hit.position) - .4, 1.2)
+	var at := mid + out * far + Vector3(0, .5 - t * .2, 0); at.y = maxf(at.y, Plan.ground(at.x, at.z) + .3)
+	var k := smoothstep(0.0, .16, t) * (1.0 - smoothstep(1.0, 1.35, t)); global_transform = global_transform.interpolate_with(Transform3D(Basis.looking_at(mid - at), at), k); _kick = maxf(_kick, .55 * k)
+
+
 func forward() -> Vector3:
 	return -Basis.from_euler(Vector3(pitch, yaw, 0)).z
 
@@ -90,7 +107,7 @@ func _process(dt: float) -> void:
 	_by_keys(dt)
 	var sp := target.velocity.length()
 	var bo := target.boost_k
-	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0)
+	var want := dist + clampf(sp * .035, 0, 3.2) + bo * 1.6 + (3.2 if target.held and target.held.is_car() else 0.0) + (Game.director.now.view() if target.local and Game.director and Game.director.holding() else 0.0)
 	if target.indoors: want = 4.4
 	var head := target.drawn() + Vector3(0, 1.62 if not target.indoors else 1.35, 0)
 	# trails the head by the same distance however long the last frame took, or uneven frames would shake the picture at speed
@@ -115,6 +132,7 @@ func _process(dt: float) -> void:
 		if not target.indoors: at.y = maxf(at.y, Plan.ground(at.x, at.z) + .3)
 		elif target.room: at = target.room.camera_fit(at, _p)
 		global_position = at; global_basis = bs
+		if not _last.is_empty(): _finish(dt)
 	_roll = lerpf(_roll, target.bank * .15, 1.0 - exp(-5.0 * dt)); rotate_object_local(Vector3.BACK, _roll)
 	_shake = maxf(_shake - dt * 2.2, 0.0)
 	if _shake > 0.0:

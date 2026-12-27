@@ -18,8 +18,6 @@ var prompt := ""              # what the use button does here
 var goal := {}                # objective {text, pos}
 var hint := ""
 var hint_t := 0.0
-var combo := 0
-var combo_t := 0.0
 var _area := ""
 var fade: ColorRect
 var touch: TouchPad
@@ -107,9 +105,6 @@ func fade_through(mid: Callable, words := "") -> void:
 	tw = create_tween(); tw.tween_property(fade, "color:a", 0.0, .4)
 
 
-func hit() -> void: combo += 1; combo_t = 2.6
-
-
 # ------------------------------------------------------------------ frame
 func _process(dt: float) -> void:
 	_keyboard(); _edges(dt)
@@ -117,8 +112,7 @@ func _process(dt: float) -> void:
 	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < 5.5)
 	for a: Array in pays: a[2] += dt
 	pays = pays.filter(func(a: Array) -> bool: return a[2] < 3.6)
-	cool -= dt; banner_t += dt; hint_t -= dt; combo_t -= dt
-	if combo_t < 0.0: combo = 0
+	cool -= dt; banner_t += dt; hint_t -= dt
 	if not radio.is_empty():
 		radio.t += dt
 		if radio.t > 9.0: radio = {}
@@ -220,11 +214,20 @@ class Board extends Control:
 		if hud.banner_t < 3.4 and hud.banner != "":
 			var k := clampf(hud.banner_t * 5.0, 0, 1) * clampf((3.4 - hud.banner_t) * 4.0, 0, 1)
 			Ink.text(self, Vector2(w * .5, hh * (.27 if hud.hint_t <= 0.0 else .38)), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
-		if hud.combo >= 3:
-			var p := Vector2(w - 150, hh * .40); var r := 46.0 + sin(_t * 18) * 3.0 * clampf(hud.combo_t - 2.2, 0, 1) * 2
-			Ink.burst(self, p, r, Ink.SUN, 11, _t * .3); Ink.text(self, p + Vector2(0, 14), "x%d" % hud.combo, 40, Ink.RED, true, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		_style(w, hh)
 		if h.suited and not h.busy() and (h.beam != "" or h.held or h.mode == Hero.FLY):
 			var c := size * .5; draw_arc(c, 9, 0, TAU, 20, Ink.LINE, 5, true); draw_arc(c, 9, 0, TAU, 20, Color("fffaf0"), 2, true)
+
+	## The run of hits: how many, what it is called, how long before it goes cold.
+	func _style(w: float, hh: float) -> void:
+		var st := Game.style; if st == null or (st.n < 3 and st.over <= 0.0): return
+		var p := Vector2(w - (150 if not Game.touch else 190), hh * (.44 if Game.touch else .40)); var pop := clampf((st.t - Style.HOLD + .35) / .35, 0, 1); var r := Style.rank_of(st.n); var k: Color = Color(Style.RANKS[r][2]) if r >= 0 else Ink.PAPER
+		if st.over > 0.0:
+			var c := (600.0 + w - 470.0) * .5 if not Game.touch else w * .5; var q := Rect2(c - 98, hh - 34, 196, 12); Ink.bar(self, q, st.over / 8.0, Ink.ORANGE if fmod(_t, .24) < .12 else Ink.SUN); Ink.text(self, Vector2(c, hh - 41), "OVERDRIVE", 24, Ink.SUN, true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		if st.n < 3: return
+		Ink.burst(self, p, 44.0 + pop * 16.0 + maxi(r, 0) * 3.0, k, 11 + maxi(r, 0) * 2, _t * .3); Ink.text(self, p + Vector2(0, 14), "%d" % st.n, 44 + int(pop * 10), Ink.RED, true, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		if r >= 0: Ink.text(self, p + Vector2(0, 78 + r * 3), Style.RANKS[r][1] + "!", 28 + r * 3, k, true, 12, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.bar(self, Rect2(p.x - 50, p.y + 88 + r * 3, 100, 8), st.t / Style.HOLD, k)
 
 	func _wrap(s: String, sz: int, wd: float) -> Array:
 		var out := []; var cur := ""
@@ -249,8 +252,8 @@ class Board extends Control:
 	func _powers(h: Hero, w: float, hh: float) -> void:
 		if not h.suited and h.mode != Hero.FLY: return
 		if Game.touch and not Game.pad: return
-		var ids := ["wave", "slam", "heat", "frost", "sight"]; var x := w - 26.0 - ids.size() * 62.0; var y := hh - 80.0
-		var art := {"wave": "8fdbe0", "slam": "e0a03a", "heat": "f2703a", "frost": "cfeef6", "sight": "3a6fb0"}
+		var ids := ["wave", "slam", "heat", "frost", "sight", "whirl", "flare"]; var x := w - 26.0 - ids.size() * 62.0; var y := hh - 80.0
+		var art := {"wave": "8fdbe0", "slam": "e0a03a", "heat": "f2703a", "frost": "cfeef6", "sight": "3a6fb0", "whirl": "b6e0d0", "flare": "ffd23f"}
 		for i in ids.size():
 			var id: String = ids[i]; var own := Game.tier(id) > 0; var r := Rect2(x + i * 62, y, 52, 52); var on := h.pick == id and own
 			Ink.panel(self, r.grow(3) if on else r, Color(art[id]) if own else Color("7a7086"), 0, 5 if on else 3, 4)
@@ -267,6 +270,10 @@ class Board extends Control:
 			"slam": draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -18), c + Vector2(7, -18), c + Vector2(7, 0), c + Vector2(15, 0), c + Vector2(0, 14), c + Vector2(-15, 0), c + Vector2(-7, 0)]), k); draw_line(c + Vector2(-18, 18), c + Vector2(18, 18), k, 4)
 			"heat": for s: float in [-6.0, 6.0]: draw_line(c + Vector2(-18, s), c + Vector2(18, s * 1.6), k, 5); draw_circle(c + Vector2(-16, s), 5, k)
 			"frost": for i in 3: var a := i * PI / 3; draw_line(c - Vector2(cos(a), sin(a)) * 18, c + Vector2(cos(a), sin(a)) * 18, k, 4)
+			"whirl": for i in 4: var ww := 18.0 - i * 4.2; draw_arc(c + Vector2(sin(i * 1.4) * 3.0, -14 + i * 9.0), ww, .25, PI + .5, 12, k, 4, true)
+			"flare":
+				draw_circle(c, 8, k)
+				for i in 8: var a := i * TAU / 8; draw_line(c + Vector2.from_angle(a) * 12, c + Vector2.from_angle(a) * (20 if i % 2 == 0 else 17), k, 4)
 			"sight": draw_arc(c + Vector2(0, 8), 20, PI + .5, TAU - .5, 14, Color("fffaf0") if own else k, 4, true); draw_arc(c - Vector2(0, 8), 20, .5, PI - .5, 14, Color("fffaf0") if own else k, 4, true); draw_circle(c, 6, Color("fffaf0") if own else k)
 
 	func _prompts(h: Hero, w: float, hh: float) -> void:
@@ -276,6 +283,7 @@ class Board extends Control:
 		if not h._near.is_empty() and not (hud.prompt != "" and Game.pad) and (h.suited or h._near.do in ["person", "brace", "release", "down", "drop", "scenery", "car"]): list.append([Game.key("grab"), h._near.label])
 		if h.held: list.append([Game.key("light"), "Swing" if h.held.is_long() else "Throw"]); if h.held.is_long(): list.append([Game.key("heavy"), "Throw"])
 		if h.gripped: list.append([Game.key("light"), "Throw"])
+		if not h.auto.is_empty(): list.append([Game.key("cruise") if not (Game.touch or Game.pad) else "AUTO", "Flying to %s. Steer to take over" % h.auto.name])
 		if h.cruise: list.append([Game.key("cruise"), "Cruising. Press to stop"])
 		var y := hh - 96.0 - (30.0 if Game.touch else 0.0)
 		if hud.hint_t > 0.0 and hud.hint != "":
