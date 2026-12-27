@@ -26,10 +26,11 @@ func _ready() -> void:
 	# crossing the city at the speed of sound
 	h.global_position = Vector3(-702, 40, 44)
 	for i in 240: h.velocity = Vector3.ZERO; await get_tree().process_frame
-	var t := Time.get_ticks_usec(); var all := []; var last := t; var gaps := 0
+	var t := Time.get_ticks_usec(); var all := []; var last := t; var gaps := 0; var idle := 0
 	for i in 600:
-		h.global_position = Vector3(-700 + i * 2.2, 40, 44); h.velocity = Vector3.ZERO; await get_tree().process_frame
+		h.global_position = Vector3(-700 + i * 2.2, 40, 44); h.velocity = Vector3.ZERO; var spare := 16667 - (Time.get_ticks_usec() - last); if spare > 0: OS.delay_usec(spare); last += spare; idle += spare      # real frames, so other threads get their time
+		await get_tree().process_frame
 		var now := Time.get_ticks_usec(); all.append((now - last) / 1000.0); last = now
 		if main.world.city._missing(h.global_position, 150.0) != null: gaps += 1
-	all.sort(); print("COST flying at 132 m/s %.2f ms a frame, 99%% under %.1f, worst %.1f; %d of 600 frames had a bare shopfront within 150 m" % [(Time.get_ticks_usec() - t) / 600000.0, all[594], all[-1], gaps])
+	all.sort(); print("COST flying at 132 m/s %.2f ms a frame, 99%% under %.1f, worst %.1f; %d of 600 frames had a bare shopfront within 150 m" % [(Time.get_ticks_usec() - t - idle) / 600000.0, all[594], all[-1], gaps])
 	get_tree().quit()

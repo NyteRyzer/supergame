@@ -18,7 +18,7 @@ func _ready() -> void:
 	var hud := Hud.new(); add_child(hud); var t := Title.new(); hud.open(t)
 	await get_tree().process_frame
 	await assemble(func(p: float) -> void: t.progress = p)
-	hud.wire(); Options.apply(); Game.places.set_physics_process(false); hero.visible = false; hero.frozen = true; Sfx.music("title"); t.loaded(); _title(t)
+	hud.wire(); Pacer.at = clampi(int(Game.opts.get("sharp", 0)), 0, Pacer.STEPS.size() - 1); Options.apply(); await Game.fx.warm(); Game.places.set_physics_process(false); hero.visible = false; hero.frozen = true; Sfx.music("title"); t.loaded(); _title(t)
 
 
 func to_title() -> void:
@@ -34,7 +34,7 @@ func _title(t: Title) -> void:
 
 
 func begin(fresh: bool) -> void:
-	hero.eye.cine = []; hero.visible = true; hero.frozen = false; hero.revive(); hero.suited = false; hero.masked = false; hero.suit_id = Game.s.suit; hero.redress(); Game.fx.warm.call_deferred(); Game.playing = true; director_reset()
+	hero.eye.cine = []; hero.visible = true; hero.frozen = false; hero.revive(); hero.suited = false; hero.masked = false; hero.suit_id = Game.s.suit; hero.redress(); Game.playing = true; director_reset()
 	if fresh and Game.s.path == "hero": Game.s.tut = 2
 	if fresh and Game.s.home == "farmhouse": hero.global_position = Vector3(-5692, Plan.ground(-5692, -58) + .1, -58); hero.yaw = PI
 	elif fresh: var q: Vector3 = Plan.PLACES[Game.s.home].pos; hero.global_position = Vector3(q.x, .2, q.z + 2.0); hero.yaw = PI
@@ -68,8 +68,9 @@ func assemble(progress: Callable) -> void:
 
 func _process(dt: float) -> void:
 	if world and hero and not hero.indoors: world.set_hour(world.film_hour if world.film_hour >= 0.0 else Game.s.hour if Game.playing else 17.6)
+	if hero and Game.hud: Pacer.step()
 	if not Game.playing or Game.hud == null: return
-	_pace(dt); Coach.step(dt); Daily.step(dt); Medals.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
+	Coach.step(dt); Daily.step(dt); Medals.step(dt); Game.hud.goal = Goals.now(); _save_t -= dt
 	if _save_t < 0.0: _save_t = 60.0; Game.save()
 	if Game.s.way.has("x") and not hero.indoors and Vector2(Game.s.way.x - hero.global_position.x, Game.s.way.z - hero.global_position.z).length() < 14.0: Game.s.way = {}; Sfx.play("card")
 	var has := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -83,12 +84,7 @@ func _process(dt: float) -> void:
 	elif Input.is_action_just_pressed("menu"): Game.hud.open(Options.Pause.new())
 
 
-## Turns the graphics down a step when the machine cannot keep up, unless you chose a setting yourself.
-var _slow := 0.0
-func _pace(dt: float) -> void:
-	if Game.quiet or not Game.opts.get("auto_q", true) or int(Game.opts.quality) == 0 or Game.hud.modal or dt > .5: return
-	_slow = clampf(_slow + (dt if dt > 1.0 / 28.0 else -dt * 1.5), 0.0, 8.0)
-	if _slow >= 8.0: _slow = -6.0; Game.opts.quality = int(Game.opts.quality) - 1; Options.apply(); Game.save_opts(); Game.say("Graphics turned down to keep things smooth.")
+func _exit_tree() -> void: Parts.settle()
 
 
 func _notification(what: int) -> void:

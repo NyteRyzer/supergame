@@ -7,7 +7,10 @@ static func fill(c: VBoxContainer) -> void:
 	var dr := Ink.row(10); c.add_child(dr); dr.add_child(Ink.label("Difficulty", 18)); var db := Ink.button(Rules.bal().difficulty[Game.opts.get("hard", "normal")].name, func() -> void: pass, 17); dr.add_child(db); var dl := Ink.label(Rules.bal().difficulty[Game.opts.get("hard", "normal")].line, 16, false, Ink.LINE, 360); c.add_child(dl)
 	db.pressed.connect(func() -> void: var ks: Array = Rules.bal().difficulty.keys(); var nx: String = ks[(ks.find(Game.opts.get("hard", "normal")) + 1) % ks.size()]; Game.opts["hard"] = nx; db.text = Rules.bal().difficulty[nx].name; dl.text = Rules.bal().difficulty[nx].line; Game.save_opts())
 	var r := Ink.row(10); c.add_child(r); r.add_child(Ink.label("Graphics", 18)); var b := Ink.button(["Low", "Medium", "High"][Game.opts.quality], func() -> void: pass, 17); r.add_child(b)
-	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; Game.opts.auto_q = false; b.text = ["Low", "Medium", "High"][Game.opts.quality]; apply(); Game.save_opts())
+	b.pressed.connect(func() -> void: Game.opts.quality = (int(Game.opts.quality) + 1) % 3; Game.opts.auto_q = false; b.text = ["Low", "Medium", "High"][Game.opts.quality]; Pacer.reset(); apply(); Game.save_opts())
+	flip(c, "Soften the picture when things get busy, to stay smooth", "dyn")
+	var fr := Ink.row(10); c.add_child(fr); fr.add_child(Ink.label("Frame rate", 18)); var names := {0: "As fast as the screen", 60: "60, cooler and longer battery", 30: "30, saves the most battery"}; var fb := Ink.button(names[int(Game.opts.get("fps", 0))], func() -> void: pass, 17); fr.add_child(fb)
+	fb.pressed.connect(func() -> void: Game.opts["fps"] = {0: 60, 60: 30, 30: 0}[int(Game.opts.get("fps", 0))]; fb.text = names[Game.opts.fps]; Pacer.reset(); apply(); Game.save_opts())
 	c.add_child(Ink.label("TOUCH CONTROLS", 22, true, Ink.TEAL)); slide(c, "Button size", "t_size", .7, 1.6); slide(c, "Button visibility", "t_alpha", .15, 1); slide(c, "Touch look speed", "t_sens", .3, 2.5); flip(c, "Left-handed layout", "t_left")
 	var t := Ink.row(10); c.add_child(t); t.add_child(Ink.label("Show touch buttons", 18)); var tb := Ink.button(["Automatic", "Always", "Never"][int(Game.opts.get("t_show", 0))], func() -> void: pass, 17); t.add_child(tb)
 	tb.pressed.connect(func() -> void: Game.opts["t_show"] = (int(Game.opts.get("t_show", 0)) + 1) % 3; tb.text = ["Automatic", "Always", "Never"][Game.opts.t_show]; Game.save_opts())
@@ -29,9 +32,13 @@ static func flip(c: VBoxContainer, t: String, k: String) -> void:
 	var r := Ink.row(12); c.add_child(r); var l := Ink.label(t, 18); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(l); var b := Ink.button("On" if Game.opts.get(k, false) else "Off", func() -> void: pass, 17); r.add_child(b); b.pressed.connect(func() -> void: Game.opts[k] = not Game.opts.get(k, false); b.text = "On" if Game.opts[k] else "Off"; Game.save_opts())
 
 
+static func apply_scale() -> void:
+	var vp := Game.get_viewport(); var w := DisplayServer.window_get_size(); vp.scaling_3d_scale = Pacer.sharpness(int(Game.opts.quality), minf(w.x, w.y), OS.has_feature("mobile"))
+
+
 static func apply() -> void:
 	Sfx.volumes(); var q := int(Game.opts.quality); var vp := Game.get_viewport()
-	vp.scaling_3d_scale = [.62, .82, 1.0][q]; 
+	apply_scale(); Engine.max_fps = Pacer.rate(Pacer.screen(), int(Game.opts.get("fps", 0)))
 	# the ink outlines read the depth buffer, which some phones cannot share with multisampling
 	vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("mobile") else [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], true)

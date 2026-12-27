@@ -13,6 +13,7 @@ const KINDS := {
 	"shell": {"hp": 130, "speed": 8.0, "dmg": 18, "range": 3.4, "wind": .8, "reach": 1.4, "scene": "QuadShell", "tex": "machines", "scale": 1.5},
 	"boss": {"hp": 720, "speed": 6.0, "dmg": 26, "range": 7.0, "wind": 1.0, "reach": 3.2, "scene": "Trilobite", "tex": "machine_large", "scale": 3.6},
 }
+const LOOKS := 16
 const JACKETS := ["3b3550", "5a3a4a", "2f4a4a", "4a4a5e", "6a4030"]
 static var all: Array[Foe] = []
 static var _slots := 0          # how many may attack at once
@@ -72,6 +73,14 @@ static func dummy(k: String) -> Foe: var f := Foe.new(); f.kind = k; f.c = KINDS
 func dress_up() -> void: _build(7); set_process(false); set_physics_process(false)
 
 
+## One of sixteen looks: [body, pieces]. Few enough to have them all ready before a fight.
+static func outfit(k: String, sd: int) -> Array:
+	var r := RandomNumberGenerator.new(); r.seed = posmod(sd, LOOKS)
+	var l := {"skin": r.randi() % 6, "hair": ["beanie", "buzz", "short", "cap", "none"][r.randi() % 5], "hairc": r.randi() % 5, "hatc": JACKETS[r.randi() % 5], "top": ["jacket", "hoodie", "jacket"][r.randi() % 3], "topc": JACKETS[r.randi() % 5], "underc": "d9d2c4", "bottom": "jeans", "bottomc": ["2f3550", "3a3340", "4a4a4a"][r.randi() % 3], "shoes": "2b2737", "maskc": ["b8332a", "2c2738", "d8a83a"][r.randi() % 3], "extra": ["m_bandana"] if r.randf() < .6 else ["m_balaclava"]}
+	if "m_balaclava" in l.extra: l.hair = "none"
+	return ["big" if k == "big" else ["cm", "cm", "cf"][r.randi() % 3], Parts.civilian(l)]
+
+
 func _build(sd: int) -> void:
 	metal = c.has("scene") or c.has("inert")
 	if c.has("inert"): _rock(); return
@@ -84,11 +93,8 @@ func _build(sd: int) -> void:
 			if anim.has_animation(a): anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 		anim.play("Idle")
 		return
-	var r := RandomNumberGenerator.new(); r.seed = sd
-	rig = Rig.new(); add_child(rig); body = rig
-	var l := {"skin": r.randi() % 6, "hair": ["beanie", "buzz", "short", "cap", "none"][r.randi() % 5], "hairc": r.randi() % 5, "hatc": JACKETS[r.randi() % 5], "top": ["jacket", "hoodie", "jacket"][r.randi() % 3], "topc": JACKETS[r.randi() % 5], "underc": "d9d2c4", "bottom": "jeans", "bottomc": ["2f3550", "3a3340", "4a4a4a"][r.randi() % 3], "shoes": "2b2737", "maskc": ["b8332a", "2c2738", "d8a83a"][r.randi() % 3], "extra": ["m_bandana"] if r.randf() < .6 else ["m_balaclava"]}
-	if "m_balaclava" in l.extra: l.hair = "none"
-	rig.setup("big" if kind == "big" else ["cm", "cm", "cf"][r.randi() % 3], Parts.civilian(l)); rig.expression("angry"); rig.fist = .9
+	rig = Rig.new(); add_child(rig); body = rig; var o := outfit(kind, sd)
+	rig.setup(o[0], o[1]); rig.expression("angry"); rig.fist = .9
 	if kind == "big": rig.scale = Vector3.ONE * 1.12
 	if kind == "jet": _pack()
 	if kind in ["gun", "jet"]:

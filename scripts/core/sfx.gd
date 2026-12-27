@@ -40,6 +40,12 @@ func _get_stream(n: String, loop := false) -> AudioStream:
 	return _cache[n]
 
 
+## Reads every sound in now, so none has to come off the disk in the middle of a fight.
+func ready_all() -> void:
+	for f in ResourceLoader.list_directory("res://assets/audio"):
+		var n := f.get_basename(); if not n.begins_with("m_"): _get_stream(n)
+
+
 func play(n: String, v := 1.0) -> void:
 	var now := Time.get_ticks_msec(); if now - int(_last.get(n, -999)) < 40: return
 	_last[n] = now; var s := _get_stream(n); if s == null or _mute: return

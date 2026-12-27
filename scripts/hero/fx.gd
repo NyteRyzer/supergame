@@ -192,13 +192,29 @@ func ghost(rig: Rig, c: Color, t := .32) -> void:
 
 
 ## Draws one of everything too small to see, so nothing has to be prepared in the middle of a fight.
+var _kept: Node3D
+
 func warm() -> void:
+	if _kept: return
 	var cam := get_viewport().get_camera_3d(); if cam == null: return
 	var p := cam.global_position - cam.global_basis.z * 2.0
 	for over: bool in [false, true]: shape(STAR, p, .002, HOT, .2, cam.global_basis, over)
 	for m: Material in [ice(), _tinted(), _mat(Color("fffaf0"))]:
 		var n := shape(STAR, p, .002, HOT, .2, cam.global_basis); n.material_override = m
+	for nm: String in ["machine", "cape", "character", "sign", "water", "world"]:
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % nm); shape(STAR, p, .002, HOT, .3, cam.global_basis).material_override = m
+	var drop := MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = _quad; mm.instance_count = 1; mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * .002), p))
+	var rm := ShaderMaterial.new(); rm.shader = load("res://shaders/rain.gdshader"); drop.multimesh = mm; drop.material_override = rm; add_child(drop); Sfx.ready_all()
 	if Game.hero and Game.hero.rig and Game.opts.quality > 0: ghost(Game.hero.rig, Color(1, 1, 1, 0), .1)
+	var list: Array = []; var keep := Node3D.new(); add_child(keep); keep.global_position = p; keep.scale = Vector3.ONE * .001
+	for k: String in Foe.KINDS:
+		if Foe.KINDS[k].has("scene") or Foe.KINDS[k].has("inert"): var f := Foe.dummy(k); keep.add_child(f); f.dress_up(); f.top_level = false; f.transform = Transform3D(); await get_tree().process_frame
+		else: for i in Foe.LOOKS: list.append(Foe.outfit(k, i))
+	for i in 40: var l := Person.random_look(i); list.append([l.get("body", "cm"), Parts.civilian(l)])
+	for id: String in Folk.ALL: var l: Dictionary = Folk.ALL[id].look; list.append([l.get("body", "cm"), Parts.civilian(l)])
+	Parts.ahead(list)
+	for i in 3: await get_tree().process_frame
+	drop.queue_free(); keep.visible = false; _kept = keep      # held on to, so the models stay in memory
 
 
 ## A drawn ray from a to b: ragged edge, bright middle, wider where it lands.

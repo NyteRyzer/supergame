@@ -8,7 +8,7 @@ var bad := 0
 
 func _ready() -> void:
 	Game.quiet = true; var t0 := Time.get_ticks_msec()
-	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_small_things", "_economy"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
+	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_small_things", "_economy", "_pace"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
 	print("- the city"); await _city()
 	print("- fines in the street"); await _street()
 	print("- fights that cannot get stuck"); await _fights()
@@ -22,6 +22,34 @@ func ok(what: String, yes: bool) -> void:
 
 
 func eq(what: String, a: Variant, b: Variant) -> void: ok("%s: %s should be %s" % [what, a, b], a == b)
+
+
+# ------------------------------------------------------------------ keeping it smooth
+## Pretends to be a device: ms the processor needs, ms the graphics chip needs for the full picture, and how the two shrink with the setting.
+func _device(cpu: float, gpu: float, secs: float, q := 1, screen := 60.0) -> Dictionary:
+	Pacer.reset(); Game.opts.quality = q; var t := 0.0; var moves := 0; var late := 0.0; var beat := 1.0 / screen
+	while t < secs:
+		var s: float = [.62, .82, 1.0][Game.opts.quality] * Pacer.STEPS[Pacer.at]; var c: float = cpu * [.6, .8, 1.0][Game.opts.quality]
+		var need := maxf(c, gpu * s * s) * .001; var dt := ceilf(need / beat - .02) * beat if need > beat else beat      # the screen only takes a picture on its own beat
+		t += dt; if t > secs - 20.0 and dt > 1.0 / 58.0: late += dt
+		match Pacer.frame(dt, 1.0 / 60.0):
+			"sharp": moves += 1
+			"lower": Game.opts.quality -= 1; moves += 1
+	return {"at": Pacer.at, "q": Game.opts.quality, "moves": moves, "late": late / 20.0}
+
+
+func _pace() -> void:
+	var o: Dictionary = Game.opts.duplicate(true); Game.opts.merge({"dyn": true, "auto_q": true}, true)
+	var d := _device(6, 9, 60); ok("a quick phone is left alone: %s" % d, d.at == 0 and d.q == 1 and d.moves == 0)
+	d = _device(8, 34, 12); ok("a slow graphics chip gets a softer picture within seconds: %s" % d, d.at > 0 and d.q == 1)
+	d = _device(8, 34, 240); ok("and then keeps up, with a rare try at more: %s" % d, d.late < .12 and d.q == 1 and d.moves < 30)
+	d = _device(22, 8, 40); ok("a slow processor gets the lower setting and its sharp picture back: %s" % d, d.q == 0 and d.late < .1 and d.at == 0)
+	d = _device(9, 90, 60); ok("a very slow chip gets both: %s" % d, d.q == 0 and d.at > 0)
+	d = _device(60, 90, 120); ok("one that cannot manage settles down: %s" % d, d.q == 0 and d.moves < 24)
+	Game.opts.auto_q = false; d = _device(22, 8, 60); ok("a setting you chose yourself stays: %s" % d, d.q == 1)
+	Game.opts.dyn = false; d = _device(8, 34, 30); ok("and with softening off nothing changes: %s" % d, d.at == 0 and d.moves == 0)
+	for r: Array in [[60.0, 60, 60], [120.0, 60, 60], [90.0, 60, 90], [144.0, 60, 72], [165.0, 60, 55], [120.0, 30, 30], [90.0, 30, 30], [60.0, 0, 0], [0.0, 60, 60]]: eq("asked for %d on a %d Hz screen" % [r[1], r[0]], Pacer.rate(r[0], r[1]), r[2])
+	Game.opts = o; Pacer.reset(); ok("phones are not drawn sharper than a hand can see", Pacer.sharpness(1, 1440, true) < .6 and Pacer.sharpness(1, 1080, false) > .8)
 
 
 # ------------------------------------------------------------------ rules
@@ -271,9 +299,10 @@ func _fights() -> void:
 func _effects() -> void:
 	var h := main.hero; var fx := Game.fx; var p := Vector3(132, .1, 10); h.global_position = p; h.velocity = Vector3.ZERO; h.set_mode_walk(); h.act = ""; h.beam = ""; Engine.time_scale = 12.0
 	for i in 160: await get_tree().physics_frame
+	await fx.warm(); ok("models for fights are kept ready", fx._kept.get_child_count() > 3); for i in 60: await get_tree().physics_frame
 	var before := fx.get_child_count(); var up := p + Vector3(0, 2, -4)
 	for k: String in Fx.WORDS: fx.word(k, up)
-	fx.sonic(h, up, Vector3.FORWARD, h.colours()); fx.quake(p, 9.0, Fx.HOT); fx.blast(up, 3.0); fx.flare(up, Vector3.UP, 5.0, .5, 2.0, Fx.COLD); fx.bubble(up, 4.0, "ffffff"); fx.glints(up, 8, 1.0, Fx.COLD); fx.spikes(p, 2.0); fx.ghost(h.rig, Color.WHITE); fx.warm()
+	fx.sonic(h, up, Vector3.FORWARD, h.colours()); fx.quake(p, 9.0, Fx.HOT); fx.blast(up, 3.0); fx.flare(up, Vector3.UP, 5.0, .5, 2.0, Fx.COLD); fx.bubble(up, 4.0, "ffffff"); fx.glints(up, 8, 1.0, Fx.COLD); fx.spikes(p, 2.0); fx.ghost(h.rig, Color.WHITE)
 	for i in 60: fx.mark(p + Vector3(i * 1.5, 0, 0), Vector3.UP, 1.0, ["ffffff", "000000"], 5.0)
 	ok("effects are drawn", fx.get_child_count() > before + 40); ok("only so many marks are kept", fx._marks.size() <= 29)
 	h.global_position = p + Vector3(0, 40, 0); h.velocity = Vector3(0, -50, 0); h.mode = Hero.AIR; h._land_t = 9.0

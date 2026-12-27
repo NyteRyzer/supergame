@@ -192,7 +192,7 @@ func _begin(k: String) -> void:
 
 
 func _someone(p: Vector3, state: String, size := 1.0) -> Person:
-	var w := Person.new(); add_child(w); w.dress(Person.random_look(randi() % 900)); w.free = false; w.state = state; p.y = Plan.ground(p.x, p.z); w.global_position = p; w.scale = Vector3.ONE * size; w.reset_physics_interpolation(); return w
+	var w := Person.new(); add_child(w); w.dress(Person.random_look(randi() % 40)); w.free = false; w.state = state; p.y = Plan.ground(p.x, p.z); w.global_position = p; w.scale = Vector3.ONE * size; w.reset_physics_interpolation(); return w
 
 
 func _cat(h: Hero) -> void:

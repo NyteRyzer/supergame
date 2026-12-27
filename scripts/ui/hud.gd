@@ -4,6 +4,8 @@ extends CanvasLayer
 
 var modal := false            # a screen is open and owns the controls
 var board: Board
+var pins: Marks
+var _beat := 0.0
 var mini: MiniMap
 var root: Control
 var safe: Control            # the part of the screen clear of camera holes and rounded corners
@@ -30,7 +32,7 @@ var hidden := false
 func _ready() -> void:
 	layer = 5; process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.theme = Ink.theme(); add_child(root)
-	board = Board.new(); board.hud = self; board.set_anchors_preset(Control.PRESET_FULL_RECT); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; safe = Control.new(); safe.set_anchors_preset(Control.PRESET_FULL_RECT); safe.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(safe); safe.add_child(board)
+	pins = Marks.new(); pins.hud = self; pins.set_anchors_preset(Control.PRESET_FULL_RECT); pins.mouse_filter = Control.MOUSE_FILTER_IGNORE; board = Board.new(); board.hud = self; board.set_anchors_preset(Control.PRESET_FULL_RECT); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; safe = Control.new(); safe.set_anchors_preset(Control.PRESET_FULL_RECT); safe.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(safe); safe.add_child(pins); safe.add_child(board)
 	mini = MiniMap.new(); mini.hud = self; mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; safe.add_child(mini)
 	fade = ColorRect.new(); fade.color = Ink.LINE; fade.color.a = 0; fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(fade)
 	Game.hud = self
@@ -135,7 +137,8 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("track") and Game.director.now: Game.director.tracking = not Game.director.tracking; Sfx.play("tick")
 	var show := Game.playing and screens.is_empty() and not hidden
 	board.visible = show; mini.visible = show and not h.indoors and slash.is_empty()
-	board.queue_redraw(); mini.queue_redraw()
+	pins.visible = show and slash.is_empty(); pins.queue_redraw(); mini.queue_redraw(); _beat += dt      # what follows the world moves with it; the rest is printed thirty times a second
+	if _beat >= .031 or not slash.is_empty(): _beat = fmod(_beat, .031); board.queue_redraw()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -195,7 +198,6 @@ class Board extends Control:
 		var h := Game.hero; if h == null or Game.world == null: return
 		var w := size.x; var hh := size.y; var S := Game.s
 		if not hud.slash.is_empty(): Film.Page.card(self, hud.slash[0], hud.slash[1], hud.slash[2], Rect2(0, 0, w, hh - 30)); return      # nothing else while a name is up
-		_marks(h)
 		# time and place, like a narration caption
 		var line := "%s, %s" % [Rules.weekday(S.day), Rules.clock_text(S.hour)]
 		var cw := Ink.width(line, 24, true) + 34
@@ -398,46 +400,70 @@ class Board extends Control:
 		else: Ink.text(self, Vector2(x + 22, y + 152), "No pay for that one.", 19)
 
 
+## Pointers to places out in the world, which have to keep up with the camera.
+class Marks extends Board:
+	func _draw() -> void: if Game.hero and Game.world: _marks(Game.hero)
+
+
+## The ground on the little map: drawn in metres when you reach another block, then only moved and turned.
+class Ground extends Node2D:
+	var key: Array = []
+	var at := Vector2.ZERO
+
+	func follow(p: Vector3, yaw: float, c: Vector2, k: float) -> void:
+		var town := Plan.in_city(p); var b := Plan.block_at(p) if town else Vector2i(floori(p.x / 40.0), floori(p.z / 40.0)); var now := [town, b, Game.s.home, Game.s.cards.size(), k]
+		if now != key: key = now; at = Vector2(p.x, p.z); queue_redraw()
+		transform = Transform2D(yaw, Vector2(k, k), 0.0, c) * Transform2D(0.0, at - Vector2(p.x, p.z))
+
+	func _draw() -> void:
+		if key.is_empty(): return
+		var k: float = key[4]; var p := Vector3(at.x, 0, at.y); var far := MiniMap.R * 1.3 + 90.0
+		if key[0]:
+			var b0: Vector2i = key[1]
+			for i in range(b0.x - 3, b0.x + 4):
+				for j in range(b0.y - 3, b0.y + 4):
+					var q := Vector2(i * 88.0, j * 88.0) - at
+					if absi(i) > Plan.NX or absi(j) > Plan.NZ: _slab(q, 44.0, Color("3f9aa8")); continue
+					var kd := Plan.district(Vector2i(i, j)); _slab(q, 44.0 if kd == "river" else 36.0, Color("3f9aa8") if kd == "river" else Color("8fc06a") if kd in ["park", "quad", "memorial"] else Color("d9cbb4"))
+		else: draw_line(Vector2(-460, Plan.HIGHWAY_Z - p.z), Vector2(minf(460.0, -900.0 - p.x), Plan.HIGHWAY_Z - p.z), Color("5d5574"), 14.4)
+		for id: String in Plan.PLACES: _dot(Plan.PLACES[id].pos, p, far, Ink.SUN if id != Game.s.home else Ink.TEAL, 6.0 / k, k)
+		for n: String in Plan.SIGHTS: if not n in Game.s.cards: _dot(Plan.SIGHTS[n], p, far, Color("8fdbe0"), 6.0 / k, k)
+		for q: Array in Favours.CARTS: _dot(q[0], p, far, Color("f2703a"), 5.0 / k, k)
+
+	func _slab(q: Vector2, r: float, k: Color) -> void: draw_rect(Rect2(q - Vector2(r, r), Vector2(r, r) * 2.0), k)
+
+	func _dot(q: Vector3, p: Vector3, far: float, c: Color, r: float, k: float) -> void:
+		var v := Vector2(q.x - p.x, q.z - p.z); if v.length() > far: return
+		draw_circle(v, r + 2.5 / k, Ink.LINE); draw_circle(v, r, c)
+
+
 class MiniMap extends Control:
 	var hud: Hud
 	const R := 190.0
+	var _back := ColorRect.new()
+	var _land := Ground.new()
+
+	func _ready() -> void:
+		for n: CanvasItem in [_back, _land]: n.show_behind_parent = true; add_child(n)
+		_back.set_anchors_preset(Control.PRESET_FULL_RECT); _back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(_d: float) -> void:
 		var s := 178.0; size = Vector2(s, s); position = Vector2(24, get_parent_control().size.y - s - 24) if not Game.touch else Vector2(24, 170 if hud.toasts.is_empty() else -400); clip_contents = true
+		var h := Game.hero; if h == null or not visible: return
+		_back.color = Color("5d5574") if Plan.in_city(h.global_position) else Color("9fc070"); _land.follow(h.global_position, h.eye.yaw, size * .5, size.x * .5 / R)
 
 	func _draw() -> void:
 		var h := Game.hero; if h == null: return
 		var c := size * .5; var k := size.x * .5 / R; var p := h.global_position; var yaw := h.eye.yaw
 		var to := func(q: Vector3) -> Vector2: return c + Vector2(q.x - p.x, q.z - p.z).rotated(yaw) * k
-		draw_rect(Rect2(Vector2.ZERO, size), Color("5d5574") if Plan.in_city(p) else Color("9fc070"))
-		if Plan.in_city(p):
-			var b0 := Plan.block_at(p)
-			for i in range(b0.x - 3, b0.x + 4):
-				for j in range(b0.y - 3, b0.y + 4):
-					if absi(i) > Plan.NX or absi(j) > Plan.NZ: _slab(to, Vector3(i * 88.0, 0, j * 88.0), 44.0, Color("3f9aa8")); continue
-					var kd := Plan.district(Vector2i(i, j)); _slab(to, Vector3(i * 88.0, 0, j * 88.0), 44.0 if kd == "river" else 36.0, Color("3f9aa8") if kd == "river" else Color("8fc06a") if kd in ["park", "quad", "memorial"] else Color("d9cbb4"))
-		else:
-			_slab(to, Vector3(clampf(p.x, Plan.TOWN.x, -930), 0, Plan.HIGHWAY_Z), 0.0, Color("5d5574"))
-			var a: Vector2 = to.call(Vector3(p.x - 400, 0, Plan.HIGHWAY_Z)); var b: Vector2 = to.call(Vector3(minf(p.x + 400, -900), 0, Plan.HIGHWAY_Z)); draw_line(a, b, Color("5d5574"), 12 * k * 1.2)
-		for id: String in Plan.PLACES:
-			var q: Vector3 = Plan.PLACES[id].pos; if Vector2(q.x - p.x, q.z - p.z).length() < R * 1.3: _dot(to.call(q), Ink.SUN if id != Game.s.home else Ink.TEAL, 6)
-		for n: String in Plan.SIGHTS:
-			var q: Vector3 = Plan.SIGHTS[n]; if not n in Game.s.cards and Vector2(q.x - p.x, q.z - p.z).length() < R * 1.3: _dot(to.call(q), Color("8fdbe0"), 6)
 		if Game.director and Game.director.now and Game.director.tracking: _edge(to.call(Game.director.now.pos), Ink.RED)
 		if hud.goal.has("pos"): _edge(to.call(hud.goal.pos), Ink.SUN)
-		for q: Array in Favours.CARTS: if Vector2(q[0].x - p.x, q[0].z - p.z).length() < R * 1.3: _dot(to.call(q[0]), Color("f2703a"), 5)
 		var small: Variant = Game.places.fav.mark() if Game.places and not h.indoors else null
 		if small != null: _edge(to.call(small), Color("8fdbe0"))
 		var a := h.yaw - yaw; var f := Vector2(0, -1).rotated(-a)
 		draw_colored_polygon(PackedVector2Array([c + f * 13, c + f.rotated(2.4) * 11, c - f * 3, c + f.rotated(-2.4) * 11]), Ink.LINE); draw_colored_polygon(PackedVector2Array([c + f * 9, c + f.rotated(2.4) * 7, c - f * 2, c + f.rotated(-2.4) * 7]), Ink.ORANGE)
 		var nn: Vector2 = c + Vector2(0, -1).rotated(yaw) * (size.x * .5 - 14); Ink.text(self, nn + Vector2(0, 6), "N", 17, Color("fffaf0"), true, 7, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(Rect2(Vector2.ZERO, size), Ink.LINE, false, 9)
-
-	func _slab(to: Callable, q: Vector3, r: float, k: Color) -> void:
-		if r <= 0.0: return
-		draw_colored_polygon(PackedVector2Array([to.call(q + Vector3(-r, 0, -r)), to.call(q + Vector3(r, 0, -r)), to.call(q + Vector3(r, 0, r)), to.call(q + Vector3(-r, 0, r))]), k)
-
-	func _dot(v: Vector2, k: Color, r: float) -> void: draw_circle(v, r + 2.5, Ink.LINE); draw_circle(v, r, k)
 
 	func _edge(v: Vector2, k: Color) -> void:
 		var m := 16.0; v = Vector2(clampf(v.x, m, size.x - m), clampf(v.y, m, size.y - m)); Ink.burst(self, v, 11, k, 7)

@@ -21,6 +21,7 @@ const CELL := [Vector2(3.2, 3.6), Vector2(2.4, 3.8), Vector2(2.6, 3.7), Vector2(
 static var _props := {}
 static var _plain := {}
 static var _steps := {}
+static var _raw := {}          # library mesh to its arrays: asking the engine again is slow, and only the main thread may
 static var _dark: StandardMaterial3D
 static var _mat: ShaderMaterial
 static var _mat_in: ShaderMaterial
@@ -36,6 +37,8 @@ var mid := PackedInt32Array()       # the same panels without the ones too small
 var low := PackedInt32Array()
 var sv := PackedVector3Array()
 var si := PackedInt32Array()
+var _baked: ArrayMesh
+var _shadow: ArrayMesh
 var solids: Array = []          # for collision: [Transform3D, Vector3 size of a box] or [Transform3D, points to wrap]
 
 
@@ -61,6 +64,12 @@ static func prop(nm: String) -> Mesh:
 				_props[String(m.name)] = m.mesh
 			s.free()
 	return _props[nm]
+
+
+static func keep(m: Mesh) -> Mesh:
+	if not _raw.has(m): var l := []; for i in m.get_surface_count(): l.append(m.surface_get_arrays(i)); _raw[m] = l
+	return m
+static func raw(m: Mesh, s: int) -> Array: return _raw[m][s] if _raw.has(m) else m.surface_get_arrays(s)
 
 
 ## Simplified copies of a mesh for when it is small on screen, picked by the engine from its size in pixels.
@@ -358,7 +367,7 @@ func tri(a: Vector3, b: Vector3, d: Vector3, nn: Vector3, k: Color) -> void:
 ## Appends another mesh, moved into place.
 func add(m: Mesh, xf: Transform3D, recolor := Color(0, 0, 0, 0), light: Mesh = null, steps: Array = []) -> void:
 	for s in m.get_surface_count():
-		var a := m.surface_get_arrays(s)
+		var a := raw(m, s)
 		var base := v.size()
 		var vv: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		v.append_array(xf * vv)
@@ -374,14 +383,15 @@ func add(m: Mesh, xf: Transform3D, recolor := Color(0, 0, 0, 0), light: Mesh = n
 		if shade: var less := steps if not steps.is_empty() else [ii, ii]; mid.append_array(shifted(less[0], base)); low.append_array(shifted(less[1], base))
 		if shade and light == null and (xf.basis * m.get_aabb().size).length() > .9: var s0 := sv.size(); sv.append_array(xf * vv); for i in ii: si.append(i + s0)
 	if light:
-		var a := light.surface_get_arrays(0); var s0 := sv.size(); sv.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		var a := raw(light, 0); var s0 := sv.size(); sv.append_array(xf * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 		for i: int in a[Mesh.ARRAY_INDEX]: si.append(i + s0)
 
 
 func put(nm: String, p: Vector3, yaw := 0.0, sc := 1.0) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled(Vector3.ONE * sc), p)
-	if shade: add(prop(nm), xf, Color(0, 0, 0, 0), plainer(nm, 2) if prop(nm).get_aabb().size.length() * sc > .9 else null, thinned(nm))
-	else: add(prop(nm), xf)
+	var m := keep(prop(nm))
+	if shade: add(m, xf, Color(0, 0, 0, 0), keep(plainer(nm, 2)) if m.get_aabb().size.length() * sc > .9 else null, thinned(nm))
+	else: add(m, xf)
 
 
 static func shifted(ii: PackedInt32Array, by: int) -> PackedInt32Array:
@@ -417,18 +427,24 @@ func mesh() -> ArrayMesh:
 	return m
 
 
+## Turns the corners into something the graphics card takes. Any thread may do it.
+func bake() -> void:
+	if _baked: return
+	_baked = mesh()
+	if shade and not sv.is_empty(): var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = sv; a[Mesh.ARRAY_INDEX] = si; _shadow = ArrayMesh.new(); _shadow.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+
+
 func node(indoors := false, far := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh()
+	bake(); mi.mesh = _baked; _baked = null
 	mi.material_override = material(indoors)
 	if far > 0.0:
 		mi.visibility_range_end = far
 	if shade:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if not sv.is_empty():
-			var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = sv; a[Mesh.ARRAY_INDEX] = si; var sm := ArrayMesh.new(); sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 			if _dark == null: _dark = StandardMaterial3D.new(); _dark.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var s := MeshInstance3D.new(); s.mesh = sm; s.material_override = _dark; s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; s.visibility_range_end = minf(far, 215.0) if far > 0.0 else 0.0; mi.add_child(s)
+			var s := MeshInstance3D.new(); s.mesh = _shadow; _shadow = null; s.material_override = _dark; s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; s.visibility_range_end = minf(far, 215.0) if far > 0.0 else 0.0; mi.add_child(s)
 	return mi
 
 

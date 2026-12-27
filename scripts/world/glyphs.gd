@@ -155,13 +155,20 @@ func icon(nm: String, xf: Transform3D, s: float, ink: Coat, along := 0.0) -> voi
 	glyph("icons", nm, xf * Transform3D(Basis(), Vector3(0, -s * .5, 0)), s, ink, along)
 
 
-func node(far := 0.0) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); var m := ArrayMesh.new()
+var _baked: ArrayMesh
+
+func bake() -> void:
+	if _baked: return
+	_baked = ArrayMesh.new()
 	if not v.is_empty():
 		var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2
 		a[Mesh.ARRAY_CUSTOM0] = c0; a[Mesh.ARRAY_INDEX] = ix
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	mi.mesh = m; mi.material_override = material(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_baked.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+
+
+func node(far := 0.0) -> MeshInstance3D:
+	bake(); var mi := MeshInstance3D.new()
+	mi.mesh = _baked; _baked = null; mi.material_override = material(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if far > 0.0: mi.visibility_range_end = far
 	return mi

@@ -23,6 +23,7 @@ func build(sc: Scatter, tick: Callable) -> void:
 	scatter = sc
 	ar = Arch.new(); ar.host = self; _rng = ar.rng
 	for q: Array in Tamarack.STREET: ar.names.used[q[1]] = true      # taken
+	var w := Mesher.new(); w.shade = true; w.put("bush", Vector3.ZERO, 0, 9.0)      # the one library model the shopfronts use, ready before another thread wants it
 	_ground()
 	var n := 0; var all := (Plan.NX * 2 + 1.0) * (Plan.NZ * 2 + 1.0)
 	for i in range(-Plan.NX, Plan.NX + 1):
@@ -214,6 +215,8 @@ var _now: Variant = null        # the block being worked on
 var _job := 0
 var _dm: Mesher
 var _last := Vector3(0, -999, 0)
+var _task := -1                 # drawing goes on beside the game, on a processor core that has time
+var _bare: Array = []           # a finished block still without anything to bump into: [node, mesher]
 
 
 func _missing(p: Vector3, r: float) -> Variant:
@@ -230,13 +233,38 @@ func _missing(p: Vector3, r: float) -> Variant:
 ## One step of the work: a single front, or hanging up a finished block.
 func _step_on() -> void:
 	var jobs: Array = todo[_now]
-	if _job == 0: _dm = Mesher.new(); _dm.shade = true; ar.begin(_dm, _dm); ar.sg.tally = {}
+	if _job == 0: _open()
 	if _job < jobs.size(): ar.fr.draw(_dm, jobs[_job]); _job += 1; return
-	var n := Node3D.new(); n.add_child(_dm.node(false, 260.0)); var k := ar.written.size(); ar.finish(n); ar.written.resize(k); n.add_child(_dm.body()); add_child(n); live[_now] = n; _now = null; _dm = null
+	_hang(); _solid()
+
+
+func _open() -> void: _dm = Mesher.new(); _dm.shade = true; ar.begin(_dm, _dm); ar.sg.tally = {}
+
+
+func _draw_all(jobs: Array) -> void:
+	while _job < jobs.size(): ar.fr.draw(_dm, jobs[_job]); _job += 1
+	_dm.bake(); ar.sg.near.bake(); ar.sg.far.bake()
+
+
+func _hang() -> void:
+	var n := Node3D.new(); n.add_child(_dm.node(false, 260.0)); var k := ar.written.size(); ar.finish(n); ar.written.resize(k); add_child(n); live[_now] = n; _bare = [n, _dm]; _now = null; _dm = null
+
+
+func _solid() -> void:
+	if not _bare.is_empty() and is_instance_valid(_bare[0]): (_bare[0] as Node3D).add_child((_bare[1] as Mesher).body())
+	_bare = []
+
+
+func _join() -> void:
+	if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task); _task = -1
+
+
+func _exit_tree() -> void: _join()
 
 
 ## Everything within r metres of p, at once.
 func attend(p: Vector3, r := 175.0) -> void:
+	_join(); _solid()
 	while _now != null: _step_on()
 	_now = _missing(p, r); _job = 0
 	while _now != null:
@@ -249,9 +277,21 @@ func _stream() -> void:
 	if cam == null or cam.global_position.y < -100.0: return
 	var p := cam.global_position
 	if p.distance_to(_last) > 90.0: attend(p)
-	_last = p; var t := Time.get_ticks_usec(); var budget := 3000
+	_last = p
 	for b: Vector2i in live.keys():
-		if p.distance_to(Plan.block_center(b)) > NEAR + 90.0: (live[b] as Node).queue_free(); live.erase(b)
+		if p.distance_to(Plan.block_center(b)) > NEAR + 90.0: (live[b] as Node).queue_free(); live.erase(b); break      # one a frame
+	if not _bare.is_empty(): _solid(); return
+	if OS.has_feature("web"): _by_turns(p); return      # a browser gives us one thread
+	if _task >= 0:
+		if WorkerThreadPool.is_task_completed(_task): _join(); _hang()
+		return
+	if _now != null: _join(); _step_on(); return
+	_now = _missing(p, NEAR); _job = 0
+	if _now != null: _open(); _task = WorkerThreadPool.add_task(_draw_all.bind(todo[_now]))
+
+
+func _by_turns(p: Vector3) -> void:
+	var t := Time.get_ticks_usec(); var budget := 3000
 	while Time.get_ticks_usec() - t < budget:
 		if _now == null:
 			_now = _missing(p, NEAR); _job = 0

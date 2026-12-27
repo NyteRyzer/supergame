@@ -25,7 +25,7 @@ var style: Style
 var paused_clock := false
 var touch := false
 var quiet := false         # tests: no saving
-var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "shake": true, "flash": true, "rumble": true, "slowmo": true, "hard": "normal"}
+var opts := {"music": .6, "sfx": .85, "sens": 1.0, "invert": false, "quality": 1 if OS.has_feature("mobile") else 2, "auto_q": true, "dyn": true, "fps": 60 if OS.has_feature("mobile") else 0, "sharp": 0, "shake": true, "flash": true, "rumble": true, "slowmo": true, "hard": "normal"}
 
 
 func _init() -> void:
@@ -123,13 +123,29 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE)
 
 
+var _pen := -1
+
 func save() -> void:
 	if quiet: return
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify(s))
+	saved(); var t := JSON.stringify(s)
+	if OS.has_feature("web"): _write(t)
+	else: _pen = WorkerThreadPool.add_task(_write.bind(t), false, "saving")
+
+
+## Beside the game, since a phone's storage can take its time; and into a second file first, so a flat battery cannot spoil the old one.
+func _write(t: String) -> void:
+	var f := FileAccess.open(SAVE + ".new", FileAccess.WRITE); if f == null: return
+	if not f.store_string(t): return
+	f.close(); DirAccess.rename_absolute(SAVE + ".new", SAVE)
+
+
+## Waits until it is all on the disk.
+func saved() -> void: if _pen >= 0: WorkerThreadPool.wait_for_task_completion(_pen); _pen = -1
+func _exit_tree() -> void: saved()
 
 
 func load_save() -> bool:
+	saved()
 	if not has_save(): return false
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not d is Dictionary: return false

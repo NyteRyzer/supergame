@@ -49,10 +49,16 @@ func shown(id: String) -> bool:
 	return true
 
 
+var _was: Array = []        # what the buttons looked like when last drawn
+
+
 func _process(_dt: float) -> void:
 	var on := wanted() and Game.playing and not Game.hud.modal and not Game.hud.hidden and Game.hud.slash.is_empty()
 	if on != visible: visible = on; _drop_all()
-	if on: queue_redraw()
+	if not on: _was = []; return
+	var o := Game.opts; var cd: float = Game.hero._cd.get(Game.hero.pick, 0.0); var now := [stick, stick_to if stick >= 0 else Vector2.ZERO, held.values(), latched, Game.hero.pick, snappedf(cd, .02), size, o.get("t_alpha", .72), o.get("t_size", 1.0), o.get("t_left", false)]
+	for id: String in BTNS: now.append(shown(id))
+	if now != _was: _was = now; queue_redraw()
 
 
 func _drop_all() -> void:

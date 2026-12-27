@@ -9,6 +9,8 @@ const HAIRC := ["1f1a24", "4a2c1f", "8a4b25", "d9a441", "b5402a", "c9c4c0", "2f6
 static var _rigs: Dictionary
 static var _lib := {}
 static var _mesh_cache := {}
+static var _lock := Mutex.new()
+static var _early := -1          # the background task that stitches bodies together ahead of time
 static var _thin := {}          # body to part to its simplified index lists, one for each step of COARSE
 static var _jobs := {}          # body to the background task working them out
 
@@ -62,9 +64,8 @@ static func _thinned(b: String) -> Dictionary:
 
 ## spec: [[part, Color], ...]. A colour with alpha below 0.5 glows.
 static func build(body: String, spec: Array) -> ArrayMesh:
-	var key := body + str(spec)
-	if _mesh_cache.has(key):
-		return _mesh_cache[key]
+	var key := body + str(spec); _lock.lock(); var had: ArrayMesh = _mesh_cache.get(key); _lock.unlock()
+	if had: return had
 	var lib := _load(body)
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var uv2 := PackedVector2Array()
 	var col := PackedColorArray(); var bones := PackedInt32Array(); var w := PackedFloat32Array(); var idx := PackedInt32Array()
@@ -98,8 +99,18 @@ static func build(body: String, spec: Array) -> ArrayMesh:
 	if not thin.is_empty(): for i in COARSE.size(): if less[i].size() < (idx.size() if lods.is_empty() else (lods.values().back() as PackedInt32Array).size()): lods[COARSE[i]] = less[i]
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], lods)
 	m.custom_aabb = AABB(Vector3(-1.4, -.6, -1.4), Vector3(2.8, 3.2, 2.8))
-	_mesh_cache[key] = m
+	_lock.lock(); _mesh_cache[key] = m; _lock.unlock()
 	return m
+
+
+## Puts these together while nobody is waiting. list: [[body, spec], ...]
+static func ahead(list: Array) -> void:
+	settle()
+	for q: Array in list: _load(q[0]); _thinned(q[0])
+	_early = WorkerThreadPool.add_task(func() -> void: for q: Array in list: build(q[0], q[1]), false, "people ahead of time")
+
+
+static func settle() -> void: if _early >= 0: WorkerThreadPool.wait_for_task_completion(_early); _early = -1
 
 
 static func _shifted(ii: PackedInt32Array, base: int) -> PackedInt32Array:
@@ -109,7 +120,7 @@ static func _shifted(ii: PackedInt32Array, base: int) -> PackedInt32Array:
 
 
 static func drop_cached(body: String, spec: Array) -> void:
-	_mesh_cache.erase(body + str(spec))
+	_lock.lock(); _mesh_cache.erase(body + str(spec)); _lock.unlock()
 
 
 static func skeleton(body: String) -> Skeleton3D:
