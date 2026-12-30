@@ -39,7 +39,7 @@ func screen(dt: float) -> void:
 	elif s is Film: event("jump")
 	elif s is Games.Photo:
 		_wait = .01
-		if s.ring() < .14: event("light"); _wait = .5
+		s.frame_up(); if s.ring() < .14 and s._t > .3: event("light"); _wait = .5
 	elif s is Games.Headline:
 		for i in 3: if s.pick[i] < 0: s.choose(i, s.right[i] if randf() < .85 else randi() % 3); return
 		s.send()
@@ -65,13 +65,17 @@ func live(dt: float) -> void:
 	if Story.ready(): Story.begin(); return
 	var g := Goals.now(); var s := Game.s
 	var goal := Vector3.INF
-	if g.has("pos"): goal = g.pos
+	if (g.get("text", "") as String).begins_with("Follow the rings"):
+		if h.suited: go(g.pos, 3.0, dt)
+		else: tap("suit", 2.5)
+		return
+	if g.has("pos") and not (g.text as String).begins_with("Free time"): goal = g.pos
 	if s.hour > 21.5 and s.tut >= 4: goal = Plan.PLACES[s.home].pos
 	if goal == Vector3.INF:      # nothing to do: patrol downtown
 		_patrol(dt); return
 	goal.y = Plan.ground(goal.x, goal.z + 1.0) + .1; var flat := Vector2(goal.x - h.global_position.x, goal.z - h.global_position.z).length()
 	if OS.has_environment("DBG") and fmod(_t, 4.0) < .02: print("  toast DBG act '", h.act, "' ", h.act_t, " frozen ", h.frozen, " modal ", Game.hud.modal, " cool ", Game.hud.cool, " cd ", h._cd, " pressed ", Input.is_action_pressed("suit"), " suited ", h.suited, " chain ", h.velocity)
-	if s.job.get("kind", "") == "photo" and not s.job.has("score") and s.tut > 0 and Vector2(s.job.x - h.global_position.x, s.job.z - h.global_position.z).length() < s.job.r * .8 and h.global_position.y < 60.0:
+	if s.job.get("kind", "") == "photo" and not s.job.has("score") and s.tut > 0 and Vector2(s.job.x - h.global_position.x, s.job.z - h.global_position.z).length() < s.job.r * .8 and (h.global_position.y < 6.0 or Game.hud.prompt.begins_with("Take the photo")):
 		stop(); hold("sink", h.mode == Hero.FLY)
 		if h.mode == Hero.WALK:
 			if h.suited: tap("suit", 2.0)

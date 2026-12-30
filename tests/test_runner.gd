@@ -8,7 +8,7 @@ var bad := 0
 
 func _ready() -> void:
 	Game.quiet = true; var t0 := Time.get_ticks_msec()
-	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_small_things", "_economy", "_pace"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
+	for s: String in ["_mask_rule", "_money", "_progress", "_calls", "_data", "_saves", "_controls", "_suits", "_lines", "_small_things", "_friends", "_economy", "_pace"]: print("- ", s.trim_prefix("_").replace("_", " ")); call(s)
 	print("- the city"); await _city()
 	print("- fines in the street"); await _street()
 	print("- fights that cannot get stuck"); await _fights()
@@ -203,6 +203,20 @@ func _small_things() -> void:
 
 
 ## A person who answers six or seven calls a day. How many days until there is nothing left to buy?
+func _friends() -> void:
+	for id: String in Folk.ALL:
+		ok("%s has something to say" % id, Friends.CHATS.has(id) and Friends.CHATS[id].size() >= 4); ok("%s is worth knowing" % id, Friends.PERKS[id].size() == 2)
+		for c: Array in Friends.CHATS[id]: ok("%s: '%s' has an answer that goes down well" % [id, c[0]], c.size() >= 3 and c.slice(1).any(func(o: Array) -> bool: return o.size() == 3 and o[2] == true))
+	for m: Array in Mail.DAILY: ok("a text from somebody real, with two answers", Folk.ALL.has(m[0]) and m.size() == 4 and (m[2] as Array).size() == 2)
+	var was: Dictionary = Game.s; Game.s = Game.fresh(); var s := Game.s
+	eq("strangers first", Friends.level("bess"), 0); eq("no favours yet", Friends.repair(100), 100); ok("a good talk counts", Friends.warm("bess")); ok("once a day", not Friends.warm("bess")); eq("a familiar face", Friends.level("bess"), 1)
+	for d in range(2, 9): s.day = d; Friends.warm("bess"); Friends.warm("odette"); Friends.warm("rook")
+	eq("close friends after eight days", Friends.level("bess"), 4); eq("repairs get cheaper", Friends.repair(100), 70); eq("shifts pay more", Friends.shift(100), 110); ok("Rook tears one up", Friends.forgives()); ok("but not two", not Friends.forgives())
+	s.job = {}; ok("no photo without a job", Scoop.subject().is_empty())
+	for n: String in Scoop.SIGHT: ok("%s is a sight on the map" % n, Plan.SIGHTS.has(n)); var a: Array = Scoop.SIGHT[n]; ok("%s is photographed from the pavement" % n, (a[2] as Vector3).y < 1.0 and (a[2] as Vector3).distance_to(a[0]) > float(a[1]))
+	Game.s = was
+
+
 func _economy() -> void:
 	var avg := 0.0; var w := 0.0
 	for k: String in Rules.bal().incidents: var i: Dictionary = Rules.bal().incidents[k]; avg += i.weight * i.bounty; w += i.weight

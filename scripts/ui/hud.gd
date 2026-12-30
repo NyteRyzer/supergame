@@ -23,6 +23,8 @@ var goal := {}                # objective {text, pos}
 var hint := ""
 var hint_t := 0.0
 var _area := ""
+var spot := ""                # the name of the part of town you just came into, by the little map
+var spot_t := 9.0
 var fade: ColorRect
 var touch: TouchPad
 var cool := 0.0              # a moment after a page closes, so its last press is not a jump
@@ -72,10 +74,12 @@ func wire() -> void:
 		radio = {"t": 0.0, "i": i, "title": i.title(), "where": Plan.corner(i.pos)})
 	Game.director.settled.connect(func(i: Incident, ok: bool, r: Dictionary) -> void:
 		radio = {}
+		pays = pays.filter(func(a: Array) -> bool: return not (ok and a[0] == r.cash and a[2] < .1))      # the result card says it
 		if r.there: cover = r.merged({"t": 0.0, "ok": ok, "title": i.title(), "saved": i.saved, "total": i.total, "kind": i.kind, "crooks": i is Crooks or (i is Chase and i.kind == "getaway")}))
 
 
-func toast_mask() -> void: pass
+## Long enough to read it.
+static func stay(t: String) -> float: return 5.5 + maxf(t.length() - 60.0, 0.0) * .06
 
 
 # ------------------------------------------------------------------ screens
@@ -116,11 +120,12 @@ func fade_through(mid: Callable, words := "") -> void:
 # ------------------------------------------------------------------ frame
 func _process(dt: float) -> void:
 	_keyboard(); _edges(dt)
-	for a: Array in toasts: a[2] += dt
-	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < 5.5)
+	for a: Array in toasts: if cover.is_empty() or a[2] > .3: a[2] += dt      # the news waits for the result
+	toasts = toasts.filter(func(a: Array) -> bool: return a[2] < stay(a[0]))
 	for a: Array in pays: a[2] += dt
 	pays = pays.filter(func(a: Array) -> bool: return a[2] < 3.6)
-	cool -= dt; banner_t += dt; hint_t -= dt
+	cool -= dt; banner_t += dt; spot_t += dt
+	if cover.is_empty() and banner_t > 2.2: hint_t -= dt      # one big thing at a time
 	if not slash.is_empty(): slash[2] += dt; if slash[2] > 2.3: slash = []
 	if not prizes.is_empty() and (prizes[0][3] > 0.0 or (hint_t <= 0.0 and banner_t > 3.4 and cover.is_empty())): prizes[0][3] += dt; if prizes[0][3] > 4.2: prizes.pop_front()
 	if not radio.is_empty():
@@ -133,7 +138,7 @@ func _process(dt: float) -> void:
 	if h == null: return
 	if not h.indoors and Game.playing:
 		var a := Plan.area(h.global_position)
-		if a != _area and h.global_position.y < 260.0: _area = a; if banner_t > 4.0: banner = a; banner_t = 0.0
+		if a != _area and h.global_position.y < 260.0: _area = a; spot = a; spot_t = 0.0
 	if Input.is_action_just_pressed("track") and Game.director.now: Game.director.tracking = not Game.director.tracking; Sfx.play("tick")
 	var show := Game.playing and screens.is_empty() and not hidden
 	board.visible = show; mini.visible = show and not h.indoors and slash.is_empty()
@@ -224,14 +229,14 @@ class Board extends Control:
 		if not hud.cover.is_empty(): _cover(w, hh)
 		if hud.banner_t < 3.4 and hud.banner != "":
 			var k := clampf(hud.banner_t * 5.0, 0, 1) * clampf((3.4 - hud.banner_t) * 4.0, 0, 1)
-			Ink.text(self, Vector2(w * .5, hh * (.27 if hud.hint_t <= 0.0 else .38)), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
-		_style(w, hh); _prize(w)
+			Ink.text(self, Vector2(w * .5, hh * .27), hud.banner.to_upper(), int(46 * (.7 + .3 * k)), Color("fffaf0", k), true, 16, Color(Ink.LINE, k), HORIZONTAL_ALIGNMENT_CENTER)
+		_style(w, hh); _prize(w); _where(hh)
 		if h.suited and not h.busy() and (h.beam != "" or h.held or h.mode == Hero.FLY):
 			var c := size * .5; draw_arc(c, 9, 0, TAU, 20, Ink.LINE, 5, true); draw_arc(c, 9, 0, TAU, 20, Color("fffaf0"), 2, true)
 
 	## The run of hits: how many, what it is called, how long before it goes cold.
 	func _style(w: float, hh: float) -> void:
-		var st := Game.style; if st == null or (st.n < 3 and st.over <= 0.0): return
+		var st := Game.style; if st == null or (st.n < 3 and st.over <= 0.0) or not hud.cover.is_empty(): return
 		var p := Vector2(w - (150 if not Game.touch else 190), hh * (.44 if Game.touch else .40)); var pop := clampf((st.t - Style.HOLD + .35) / .35, 0, 1); var r := Style.rank_of(st.n); var k: Color = Color(Style.RANKS[r][2]) if r >= 0 else Ink.PAPER
 		if st.over > 0.0:
 			var c := (600.0 + w - 470.0) * .5 if not Game.touch else w * .5; var q := Rect2(c - 98, hh - 34, 196, 12); Ink.bar(self, q, st.over / 8.0, Ink.ORANGE if fmod(_t, .24) < .12 else Ink.SUN); Ink.text(self, Vector2(c, hh - 41), "OVERDRIVE", 24, Ink.SUN, true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -239,6 +244,12 @@ class Board extends Control:
 		Ink.burst(self, p, 44.0 + pop * 16.0 + maxi(r, 0) * 3.0, k, 11 + maxi(r, 0) * 2, _t * .3); Ink.text(self, p + Vector2(0, 14), "%d" % st.n, 44 + int(pop * 10), Ink.RED, true, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		if r >= 0: Ink.text(self, p + Vector2(0, 78 + r * 3), Style.RANKS[r][1] + "!", 28 + r * 3, k, true, 12, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 		Ink.bar(self, Rect2(p.x - 50, p.y + 88 + r * 3, 100, 8), st.t / Style.HOLD, k)
+
+	## A street-sign with the name of the neighbourhood, over the little map for a moment.
+	func _where(hh: float) -> void:
+		if hud.spot_t > 4.0 or hud.spot == "" or Game.hero.indoors: return
+		var k := clampf(hud.spot_t * 5.0, 0, 1) * clampf((4.0 - hud.spot_t) * 4.0, 0, 1); var s := hud.spot.to_upper(); var wd := Ink.width(s, 20, true) + 24.0; var y := hh - 240.0 if not Game.touch else 360.0
+		var x := 24.0 - (1.0 - k) * (wd + 60.0); Ink.panel(self, Rect2(x, y, wd, 30), Ink.TEAL, 0, 3, 3); Ink.text(self, Vector2(x + 12, y + 22), s, 20, Color("fffaf0"), true)
 
 	func _wrap(s: String, sz: int, wd: float) -> Array:
 		var out := []; var cur := ""
@@ -299,11 +310,11 @@ class Board extends Control:
 		if not h.auto.is_empty(): list.append([Game.key("cruise") if not (Game.touch or Game.pad) else "AUTO", "Flying to %s. Steer to take over" % h.auto.name])
 		if h.cruise: list.append([Game.key("cruise"), "Cruising. Press to stop"])
 		var y := hh - 96.0 - (30.0 if Game.touch else 0.0)
-		if hud.hint_t > 0.0 and hud.hint != "":
-			var lines := _wrap(hud.hint, 20, 560); var bw := 0.0
+		if hud.hint_t > 0.0 and hud.hint != "" and hud.cover.is_empty() and hud.banner_t > 2.2:
+			var lines := _wrap(hud.hint, 20, 640); var bw := 0.0
 			for s: String in lines: bw = maxf(bw, Ink.width(s, 20))
-			var r := Rect2(maxf(w * .5 - bw * .5 - 18, 356.0), 144.0 if Game.director.now and Game.director.tracking else 84.0, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
-			for i in lines.size(): Ink.text(self, Vector2(w * .5, r.position.y + 28 + i * 25), lines[i], 20, Ink.LINE, false, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+			var r := Rect2(maxf(w * .5 - bw * .5 - 18, 356.0), 122.0 if Game.director.now and Game.director.tracking else 84.0, bw + 36, lines.size() * 25 + 18); Ink.panel(self, r, Ink.PAPER, 4, 3, 5)
+			for i in lines.size(): Ink.text(self, Vector2(r.get_center().x, r.position.y + 28 + i * 25), lines[i], 20, Ink.LINE, false, 0, Ink.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 		for i in list.size():
 			var q: Array = list[list.size() - 1 - i]; var kw := maxf(Ink.width(q[0], 20) + 14, 30.0); var tw := Ink.width(q[1], 21); var x := w * .5 - (kw + 10 + tw) * .5
 			Ink.key(self, Vector2(x, y), q[0]); Ink.text(self, Vector2(x + kw + 10, y), q[1], 21, Color("fffaf0"), false, 10, Ink.LINE); y -= 36
@@ -321,6 +332,8 @@ class Board extends Control:
 		if a[2]: draw_circle(c, 17, Color("fff3c0")); Ink.burst(self, c, 13, Ink.RED, 5, -PI * .5)
 		else: draw_polyline(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-3, 10), c + Vector2(13, -10)]), Ink.LINE, 7.0)
 
+	var _said := ""
+	var _said_t := 0.0
 	func _incident(w: float) -> void:
 		var i := Game.director.now if Game.director else null
 		if i == null or not Game.director.tracking: return
@@ -328,8 +341,11 @@ class Board extends Control:
 		Ink.panel(self, Rect2(x, 16, tw, 36), Ink.RED, 6); Ink.text(self, Vector2(w * .5, 44), t, 26, Color("fffaf0"), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 		Ink.bar(self, Rect2(x + 4, 62, tw - 8, 9), i.time / i.limit, Ink.SUN if i.time > 20.0 or fmod(_t, .5) < .25 else Color("ffffff"))
 		var st := i.status(); if st == "": st = Plan.corner(i.pos)
-		Ink.text(self, Vector2(w * .5, 98), st, 21, Color("fffaf0"), true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
-		if i.arrived and i.note != "": Ink.text(self, Vector2(w * .5, 124), i.note, 20, Color("fff3c0"), false, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		# what to do comes first, and then how it is going
+		var say: String = i.note if i.arrived else ""
+		if say != _said: _said = say; _said_t = _t
+		if say != "" and _t - _said_t < 6.0: Ink.text(self, Vector2(w * .5, 98), say, 21, Color("fff3c0"), false, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		else: Ink.text(self, Vector2(w * .5, 98), st, 21, Color("fffaf0"), true, 10, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
 
 	## World markers, pinned to the screen edge when out of view.
 	func _marks(h: Hero) -> void:
@@ -369,7 +385,7 @@ class Board extends Control:
 
 	func _radio(w: float, hh: float) -> void:
 		var r := hud.radio; if r.is_empty(): return
-		var i: Incident = r.i; if not is_instance_valid(i): return
+		var i: Incident = r.i; if not is_instance_valid(i) or i.arrived: return
 		var k := clampf(r.t * 5.0, 0, 1) * clampf((9.0 - r.t) * 4.0, 0, 1); var x := w - 366.0 * k + 0.0; var y := hh * .30
 		Ink.panel(self, Rect2(x, y, 344, 118), Ink.NIGHT, 0, 4, 6)
 		draw_rect(Rect2(x + 4, y + 4, 336, 26), Ink.RED if fmod(_t, .5) < .25 else Color("3a6fb0")); Ink.text(self, Vector2(x + 14, y + 25), "POLICE SCANNER", 20, Color("fffaf0"), true)
@@ -384,22 +400,23 @@ class Board extends Control:
 	func _toasts(w: float, hh: float) -> void:
 		var y := 170.0
 		for a: Array in hud.toasts:
-			var k: float = clampf(a[2] * 6.0, 0, 1) * clampf((5.5 - a[2]) * 3.0, 0, 1); var lines := _wrap(a[0], 17, 290); var fill: Color = {"bad": Color("ffcfc0"), "level": Ink.SUN, "good": Color("d6efb4")}.get(a[1], Ink.PAPER)
+			if a[2] <= .3 and not hud.cover.is_empty(): continue
+			var k: float = clampf(a[2] * 6.0, 0, 1) * clampf((Hud.stay(a[0]) - a[2]) * 3.0, 0, 1); var lines := _wrap(a[0], 17, 290); var fill: Color = {"bad": Color("ffcfc0"), "level": Ink.SUN, "good": Color("d6efb4")}.get(a[1], Ink.PAPER)
 			var r := Rect2(22 - (1 - k) * 360, y, 316, 16 + lines.size() * 21); Ink.panel(self, r, fill, 0, 3, 4)
 			for i in lines.size(): Ink.text(self, r.position + Vector2(12, 23 + i * 21), lines[i], 17)
 			y += r.size.y + 12
 
-	## The result, laid out like an issue cover.
+	## The result, printed like the corner box of an issue: to one side, so the hero has the middle of the picture.
 	func _cover(w: float, hh: float) -> void:
-		var c := hud.cover; var k := clampf(c.t * 5.0, 0, 1) * clampf((5.5 - c.t) * 4.0, 0, 1); var x := w * .5 - 210.0; var y := hh * .5 - 128.0 + (1 - k) * 60.0
+		var c := hud.cover; var k := clampf(c.t * 5.0, 0, 1) * clampf((5.5 - c.t) * 4.0, 0, 1); var pop := k + sin(k * PI) * .06; var x := w - 26.0 - (356.0 + (180.0 if Game.touch else 0.0)) * pop; var y := hh * .26
 		if k < .02: return
-		Ink.panel(self, Rect2(x, y, 420, 226), Ink.SUN if c.ok else Color("b9aebc"), 0, 5, 9)
-		draw_rect(Rect2(x + 5, y + 5, 410, 50), Ink.RED if c.ok else Ink.DIM); Ink.text(self, Vector2(w * .5, y + 43), ("SAVED THE DAY!" if c.ok else "THEY GOT AWAY!" if c.crooks else "NOT THIS TIME!"), 36, Color("fffaf0"), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
-		Ink.burst(self, Vector2(x + 335, y + 138), 62, Color("fffaf0"), 13, _t * .2); Ink.text(self, Vector2(x + 335, y + 163), c.letter, 66, Ink.RED, true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
-		Ink.text(self, Vector2(x + 22, y + 88), c.title, 24, Ink.LINE, true)
-		if not c.crooks: Ink.text(self, Vector2(x + 22, y + 116), "%d of %d safe" % [c.saved, c.total], 19)
-		if c.ok: Ink.text(self, Vector2(x + 22, y + 152), "+$%d" % c.cash, 38, Ink.TEAL, true); Ink.text(self, Vector2(x + 22, y + 182), "+%d hero XP" % c.xp, 20)
-		else: Ink.text(self, Vector2(x + 22, y + 152), "No pay for that one.", 19)
+		Ink.panel(self, Rect2(x, y, 340, 176), Ink.SUN if c.ok else Color("b9aebc"), 0, 5, 8)
+		draw_rect(Rect2(x + 5, y + 5, 330, 42), Ink.RED if c.ok else Ink.DIM); Ink.text(self, Vector2(x + 170, y + 37), ("SAVED THE DAY!" if c.ok else "THEY GOT AWAY!" if c.crooks else "NOT THIS TIME!"), 30, Color("fffaf0"), true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		var g := Vector2(x + 274, y + 112); Ink.burst(self, g, 54, Ink.LINE, 13, _t * .2); Ink.burst(self, g, 48, Color("fffaf0"), 13, _t * .2); Ink.text(self, g + Vector2(0, 22), c.letter, 58, Ink.RED, true, 0, Ink.LINE, HORIZONTAL_ALIGNMENT_CENTER)
+		Ink.text(self, Vector2(x + 18, y + 76), c.title, 21, Ink.LINE, true)
+		if c.ok: Ink.text(self, Vector2(x + 18, y + 118), "+$%d" % c.cash, 36, Ink.TEAL, true); Ink.text(self, Vector2(x + 18, y + 142), "+%d hero XP" % c.xp, 17)
+		else: Ink.text(self, Vector2(x + 18, y + 108), "No pay for that one.", 18)
+		if not c.crooks: Ink.text(self, Vector2(x + 18, y + 163), "%d of %d safe" % [c.saved, c.total], 17)
 
 
 ## Pointers to places out in the world, which have to keep up with the camera.

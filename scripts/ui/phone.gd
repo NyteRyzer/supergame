@@ -164,14 +164,24 @@ func _homes() -> void:
 
 
 func _feed() -> void:
-	note("%s: %d rescues, reputation %d" % [Game.s.hero_name, Game.s.saves, Game.s.rep], Ink.TEAL)
+	note("%s: %d %s, reputation %d" % [Game.s.hero_name, Game.s.saves, "rescue" if Game.s.saves == 1 else "rescues", Game.s.rep], Ink.TEAL)
 	if Game.s.msgs.is_empty(): line("@metro_mags", "Rent is due at midnight and so am I"); line("@pigeon.fancier", "They are plotting. The pigeons. Not me.")
 	for m: Dictionary in Game.s.msgs: line(m.who, m.text, "", Callable(), true, Color("d9f2f0") if m.new else Ink.PAPER); m.new = false
 
 
 func _mail() -> void:
 	if Game.s.mail.is_empty(): note("No texts yet.")
-	for m: Dictionary in Game.s.mail: line(m.who, m.text, "", Callable(), true, Color("ffe0d8") if m.new else Ink.PAPER); m.new = false
+	for m: Dictionary in Game.s.mail:
+		line(m.who, m.text + ("\nYou: " + String(m.said) if m.get("said", "") != "" else ""), "", Callable(), true, Color("ffe0d8") if m.new else Ink.PAPER); m.new = false
+		var i := 0
+		for o: Array in m.get("opts", []): var b := Ink.button(o[0], _answer.bind(m, i), 16, Ink.SUN); b.size_flags_horizontal = Control.SIZE_SHRINK_END; page.add_child(b); i += 1
+	note("Friends", Ink.TEAL, true, 24)
+	for id: String in Folk.ALL:
+		var l := Friends.level(id); line(Folk.ALL[id].name, "%s. %s%s" % [Folk.ALL[id].job, Friends.NAMES[l], (". " + Friends.PERKS[id][Friends.perk(id) - 1]) if Friends.perk(id) > 0 else ""], "", Callable(), true, Color("ffe9e2") if l > 0 else Ink.PAPER)
+		if l > 0: page.get_child(-1).get_child(0).add_child(Friends.Hearts.new(l))
+
+
+func _answer(m: Dictionary, i: int) -> void: Mail.reply(m, i); show_app("mail")
 
 
 func _runs() -> void:
@@ -182,8 +192,8 @@ func _runs() -> void:
 
 
 func _records() -> void:
-	var s := Game.s; var hx := Rules.level_of(s.hero_xp); var cx := Rules.level_of(s.civ_xp); var p := HBoxContainer.new(); page.add_child(p); p.add_child(Ink.label("Hero level %d\n%d of %d XP" % hx, 19, true, Ink.RED)); var g := Control.new(); g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; p.add_child(g); p.add_child(Ink.label("Civilian level %d\n%d of %d XP" % cx, 19, true, Ink.TEAL))
-	for q: Array in [["Rescues", s.saves], ["Reputation", s.rep], ["Followers", "%d, buying %s of T-shirts a day" % [s.fans, Ink.money(Favours.merch())]], ["Comic pages", "%d of %d" % [s.pages.size(), Favours.PAGES]], ["Fines paid", Ink.money(s.fines)], ["Postcards", "%d of %d" % [s.cards.size(), Plan.SIGHTS.size()]], ["Days in Metro City", s.day], ["Knockouts", int(s.log.get("kos", 0))]]: line(q[0], str(q[1]))
+	var s := Game.s; var hx := Rules.level_of(s.hero_xp); var cx := Rules.level_of(s.civ_xp); var p := HBoxContainer.new(); page.add_child(p); p.add_child(Ink.label("Hero level %d\n%d of %d XP" % hx, 19, true, Ink.RED)); var g := Control.new(); g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; p.add_child(g); p.add_child(Ink.label("Civilian level %d\n%d of %d XP" % cx, 19, true, Ink.TEAL)); var e := Control.new(); e.custom_minimum_size.x = 14; p.add_child(e)
+	for q: Array in [["Rescues", s.saves], ["Reputation", s.rep], ["Followers", "%d, buying %s of T-shirts a day" % [s.fans, Ink.money(Favours.merch())]], ["Comic pages", "%d of %d" % [s.pages.size(), Favours.PAGES]], ["Fines", "%d, %s in all" % [s.fines, Ink.money(s.fines * int(Rules.bal().fine.amount))]], ["Postcards", "%d of %d" % [s.cards.size(), Plan.SIGHTS.size()]], ["Days in Metro City", s.day], ["Knockouts", int(s.log.get("kos", 0))]]: line(q[0], str(q[1]))
 	var left := Plan.SIGHTS.keys().filter(func(n: String) -> bool: return not n in s.cards)
 	if not left.is_empty(): note("Still to find: " + ", ".join(left.slice(0, 4)) + ("..." if left.size() > 4 else ""))
 

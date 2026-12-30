@@ -36,7 +36,7 @@ func fresh() -> Dictionary:
 	var b := Rules.bal()
 	return {"v": 1, "name": "Alex Reyes", "hero_name": "Highrise", "body": "m", "look": {"skin": 1, "hair": "short", "hairc": 0, "top": "hoodie", "topc": "2f8f8a", "bottom": "jeans", "bottomc": "35507a", "extra": []},
 		"suit": "keystone", "owned": Rules.suits().starter.duplicate(), "wear": {}, "money": int(b.start_money), "day": 1, "hour": float(b.clock.start_hour), "path": "star", "home": "studio",
-		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "pages": [], "fans": 0, "daily": {}, "medals": [], "ghosts": {}, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": [], "job": {}, "way": {}, "runs": {}, "mail": [], "chapter": 0}
+		"trust": float(b.star.trust_start), "marks": [], "hw_due": false, "class_done": 0, "shift_day": 0, "hero_xp": 0, "civ_xp": 0, "rep": 0, "saves": 0, "fines": 0, "fronts": [], "msgs": [], "tut": 0, "pages": [], "fans": 0, "daily": {}, "medals": [], "ghosts": {}, "log": {}, "owed": 0, "powers": Rules.powers_at_start(), "cards": [], "job": {}, "way": {}, "runs": {}, "mail": [], "chapter": 0, "at": {}}
 
 
 func _ready() -> void:
@@ -127,6 +127,7 @@ var _pen := -1
 
 func save() -> void:
 	if quiet: return
+	if playing and places and hero: places.remember()
 	saved(); var t := JSON.stringify(s)
 	if OS.has_feature("web"): _write(t)
 	else: _pen = WorkerThreadPool.add_task(_write.bind(t), false, "saving")

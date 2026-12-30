@@ -28,8 +28,11 @@
 - **Keep the mask on.** Use a power where somebody can see your bare face and it costs you $20. If nobody saw, it never happened.
 - **Answer the scanner.** Muggings, bank robberies, getaway cars, tower fires, runaway buses, falling scaffolds, rogue machines, a falling meteor, a ticking bomb, a train with no brakes, jetpack gangs, and one airliner.
 - **Pick things up.** Cars, street lights, mailboxes, crooks. Then put them down, at speed.
-- **Explore.** Metro City has 82 towers and 2,861 shops, and no two have the same sign. Far beyond it is the small town of Tamarack, home of the Ravens.
+- **Explore.** Metro City has 82 towers and 2,861 shops, and no two have the same sign. Far beyond it is the small town of Tamarack, home of the Ravens. The city map zooms from the whole coast down to street names.
 - **Watch it come alive.** Rain, storms, fog and snow roll in, your signal lights up the night sky, and between calls there are lost cats, runaway balloons, fans who want an autograph and carts that sell lunch.
+- **Learn to fly on day one.** Your first morning starts with a trail of rings over the rooftops, and your first rescue is right around the corner.
+- **Make the front page.** Line up news photos through a real viewfinder, build the headline before the presses roll, and see your picture on the front page.
+- **Know people.** Talk face to face, answer texts, and turn strangers into close friends who pay better, mend cheaper and tear up a fine.
 - **Share a city.** Host yours, and a friend can fly in and help.
 
 ## Powers

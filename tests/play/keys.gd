@@ -17,13 +17,14 @@ func _ready() -> void:
 	h = main.hero; Game.traffic.process_mode = Node.PROCESS_MODE_DISABLED; await _home()
 	# ---------------- on foot
 	var p0 := h.global_position; key(KEY_W, true); await _secs(1.0); var walked := h.global_position.distance_to(p0); check("W walks (%.1f m)" % walked, walked > 4.0 and walked < 9.0)
-	key(KEY_SHIFT, true); await _secs(.8); check("Shift runs (%.0f m/s)" % h.velocity.length(), h.velocity.length() > 15.0); key(KEY_SHIFT, false); key(KEY_W, false); await _secs(.6); check("letting go stops", h.velocity.length() < .5)
+	key(KEY_SHIFT, true); await _secs(.8); check("Shift is an ordinary run in plain clothes (%.0f m/s)" % h.velocity.length(), h.velocity.length() > 9.0 and h.velocity.length() < 12.0); check("and nobody is fined for it", int(Game.s.fines) == 0); key(KEY_SHIFT, false); key(KEY_W, false); await _secs(.6); check("letting go stops", h.velocity.length() < .5)
+	h.suited = true; h.masked = true; await _home(); key(KEY_W, true); key(KEY_SHIFT, true); await _secs(1.2); check("and super speed in the suit (%.0f m/s)" % h.velocity.length(), h.velocity.length() > 15.0); key(KEY_SHIFT, false); key(KEY_W, false); await _secs(.6); h.suited = false; h.masked = false
 	await _home(); var y0 := h.eye.yaw; await press(KEY_RIGHT, .05); await _secs(.3); var nudge := absf(wrapf(h.eye.yaw - y0, -PI, PI)); check("tapping an arrow nudges the view (%.1f degrees)" % rad_to_deg(nudge), nudge > .02 and nudge < .25)
 	y0 = h.eye.yaw; await press(KEY_LEFT, .7); await _secs(.2); var swing := rad_to_deg(wrapf(h.eye.yaw - y0, -PI, PI)); check("holding one turns it the right way (%.0f degrees)" % swing, swing > 60.0)
 	var t0 := h.eye.pitch; await press(KEY_UP, .3); await _secs(.2); check("Up looks up", h.eye.pitch > t0 + .1)
 	await _home(); await press(KEY_RIGHT, .05); y0 = h.eye.yaw; key(KEY_D, true); key(KEY_W, true); await _secs(1.6); key(KEY_D, false); key(KEY_W, false); check("the view follows round when steering by keys (%.0f degrees)" % rad_to_deg(wrapf(h.eye.yaw - y0, -PI, PI)), wrapf(h.eye.yaw - y0, -PI, PI) < -.4)
 	h.eye.mouse(Vector2(30, 0)); y0 = h.eye.yaw; key(KEY_D, true); await _secs(.8); key(KEY_D, false); check("but not while a mouse is in use", absf(wrapf(h.eye.yaw - y0, -PI, PI)) < .01)
-	Game.opts["run_toggle"] = true; await _home(); key(KEY_W, true); await press(KEY_SHIFT); await _secs(.6); check("run can be one press", h.velocity.length() > 15.0); key(KEY_W, false); await _secs(.6); key(KEY_W, true); await _secs(.4); check("and ends when you stop", h.velocity.length() < 8.0); key(KEY_W, false); Game.opts["run_toggle"] = false; await _secs(.3)
+	Game.opts["run_toggle"] = true; await _home(); key(KEY_W, true); await press(KEY_SHIFT); await _secs(.6); check("run can be one press", h.velocity.length() > 9.0); key(KEY_W, false); await _secs(.6); key(KEY_W, true); await _secs(.4); check("and ends when you stop", h.velocity.length() < 8.0); key(KEY_W, false); Game.opts["run_toggle"] = false; await _secs(.3)
 	# ---------------- jumping and flying
 	await _home(); await press(KEY_SPACE); await _secs(.2)
 	for i in 90: await get_tree().physics_frame; if h.velocity.y < -2.0 and h.global_position.y < .75: break

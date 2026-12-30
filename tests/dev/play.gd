@@ -54,6 +54,7 @@ func _ready() -> void:
 			"open":
 				match w[1]:
 					"map": Game.hud.open(BigMap.new())
+					"texts": Mail.morning(); Game.s.day += 1; Mail.morning(); Mail.reply(Game.s.mail[1], 0); var ph := Phone.new(); Game.hud.open(ph); ph.show_app("mail")
 					"pause": Game.hud.open(Options.Pause.new())
 					"keys": Game.hud.open(Options.Keys.new())
 					"phone": Game.hud.open(Phone.new())

@@ -30,7 +30,8 @@ func _title(t: Title) -> void:
 	Game.places.set_physics_process(true)
 	if r is String and r == "continue" and Game.load_save(): begin(false)
 	else:
-		Game.s = Game.fresh(); var c := Creator.new(); Game.hud.open(c); await c.done; await Story.play(-1); begin(true)
+		Game.s = Game.fresh(); var c := Creator.new(); Game.hud.open(c); if await c.done == "back": to_title(); return
+		await Story.play(-1); begin(true)
 
 
 func begin(fresh: bool) -> void:
@@ -38,7 +39,7 @@ func begin(fresh: bool) -> void:
 	if fresh and Game.s.path == "hero": Game.s.tut = 2
 	if fresh and Game.s.home == "farmhouse": hero.global_position = Vector3(-5692, Plan.ground(-5692, -58) + .1, -58); hero.yaw = PI
 	elif fresh: var q: Vector3 = Plan.PLACES[Game.s.home].pos; hero.global_position = Vector3(q.x, .2, q.z + 2.0); hero.yaw = PI
-	else: Game.places.wake_at_home()
+	else: Game.places.resume()
 	hero.rotation.y = hero.yaw
 	if fresh: eye.yaw = hero.yaw; eye.pitch = -.12
 	Game.hud.cool = .8        # the key that turned the last page is not a jump

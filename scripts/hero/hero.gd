@@ -164,6 +164,7 @@ func power(id: String, sustained := false) -> void:
 	var due := Rules.fine_due(false, 1 if w else 0, _seen_t)
 	if due > 0:
 		_seen_t = 0.0
+		if Friends.forgives(): Game.say("Somebody saw that. Sgt. Rook tore up the ticket. Mask on!", "bad"); Sfx.play("fine"); Game.crowd.gasp(w); return
 		Game.s.fines += 1
 		Game.pay(-due, "Fine: powers without a mask")
 		Game.say("Somebody saw that. $%d fine for using powers without a mask." % due, "bad")
@@ -383,9 +384,10 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 	var h: Dictionary = Rules.bal().hero
 	var bs := eye.flat() if eye else Basis()
 	var dir := bs * Vector3(mv.x, 0, mv.y)
-	var super_ := not busy_now and fast and dir.length() > .1 and not indoors and carrying == null and (held == null or not held.is_car())
+	var quick := not busy_now and fast and dir.length() > .1 and not indoors and carrying == null and (held == null or not held.is_car())
+	var super_ := quick and (masked or suited or _rush)      # with your face showing it is an ordinary run, unless you tap twice and mean it
 	if climb != Vector3.ZERO and _climb(dt, mv, super_): return
-	var top: float = h.superspeed * Game.stat("flight", "speed") if super_ else (6.6 if not indoors else 3.8)
+	var top: float = h.superspeed * Game.stat("flight", "speed") if super_ else 10.4 if quick else (6.6 if not indoors else 3.8)
 	if held or carrying or gripped: top = minf(top, 5.5)
 	if blocking: top = 2.2
 	if act != "" and act != "throw": top *= .12
@@ -399,7 +401,7 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 		elif sp0 > 11.0: flat = toward(flat, target, 30.0, 2.4, dt)                         # coming down out of a super run takes a few strides
 		else: flat = toward(flat, target, 16.0, 17.0 if act != "" or indoors else 9.5, dt)
 	velocity.x = flat.x; velocity.z = flat.z
-	_skid = move_toward(_skid, 1.0 if mode == WALK and sp0 > 9.0 and target.length() < sp0 * .4 and _dodge <= 0.0 and act == "" else 0.0, dt * (9.0 if sp0 > 9.0 else 5.0))
+	_skid = move_toward(_skid, 1.0 if mode == WALK and sp0 > 12.0 and target.length() < sp0 * .4 and _dodge <= 0.0 and act == "" else 0.0, dt * (9.0 if sp0 > 9.0 else 5.0))
 	if _skid > .5 and randf() < dt * 30.0: Game.fx.puff(global_position + flat.normalized() * .5, 1, Color("efe6d6"), .45, 2.4)
 	if act in ["jab", "cross", "kick", "upper", "heavy"] and is_instance_valid(_target): _lunge(dt, 1.35)
 	if mode == AIR and velocity.y > 2.8 and _jump_t < .5 and not Input.is_action_pressed("jump") and local and not _slam: velocity.y = move_toward(velocity.y, 2.8, 60.0 * dt)      # let go early for a small hop
@@ -426,7 +428,34 @@ func _on_foot(dt: float, mv: Vector2, busy_now: bool) -> void:
 			if randf() < dt * 24: Game.fx.spray(global_position, .8)
 		elif randf() < dt * 20: Game.fx.puff(global_position + Vector3(0, .1, 0), 2, Color("efe6d6"), .5, 2.0)
 	if global_position.y < Plan.SEA - .5 and not indoors and Plan.is_water(global_position.x, global_position.z) and velocity.y < -4: velocity.y = -4
+	_shove = _shove + dt if mode == WALK and dir.length() > .3 and act == "" and not super_ and is_on_wall() and dir.dot(-get_wall_normal()) > .5 else 0.0
+	if _shove > .10: _shove = 0.0; _vault(dir)
+	_wedge = _wedge + dt if mode == AIR and velocity.y < -5.0 and global_position.distance_squared_to(_from) < .0004 else 0.0
+	if _wedge > .25: _wedge = 0.0; _pop_out()
 	_look_down(dt, dir.length() > .1)
+
+
+## Walking into something waist high means over it, not stopped by it.
+var _shove := 0.0
+func _vault(dir: Vector3) -> void:
+	var f := Vector3(dir.x, 0, dir.z).normalized(); var p := global_position; var sp := get_world_3d().direct_space_state
+	if not sp.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 2.3, 0), p + Vector3(0, 2.3, 0) + f * 1.5, 1)).is_empty(): return
+	var top := 0.0
+	for d: float in [.55, .8, 1.1]: var q := p + f * d + Vector3(0, 2.3, 0); var hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(q, q - Vector3(0, 2.2, 0), 1)); if not hit.is_empty(): top = maxf(top, hit.position.y - p.y)
+	if top < .2 or top > 1.75: return
+	velocity = f * 6.5 + Vector3(0, sqrt(44.0 * (top + .3)), 0); mode = AIR; _jump_t = 1.0; _coyote = 0.0; Sfx.play("hop"); emote = ""
+
+
+## Caught between things with nothing underfoot: put back on the nearest bit of open floor.
+var _wedge := 0.0
+func _pop_out() -> void:
+	velocity = Vector3.ZERO; var sp := get_world_3d().direct_space_state; var q := PhysicsShapeQueryParameters3D.new(); var s := CapsuleShape3D.new(); s.radius = .4; s.height = 1.8; q.shape = s; q.collision_mask = 3
+	for r: float in [.5, 1.0, 1.7, 2.6, 4.0]:
+		for i in 12:
+			for up: float in [.1, 1.4, 2.6]:
+				var p := global_position + Vector3(r, up, 0).rotated(Vector3.UP, i * TAU / 12.0); q.transform = Transform3D(Basis(), p + Vector3(0, .98, 0))
+				if sp.intersect_shape(q, 1).is_empty() and sp.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.6, 0), p + Vector3(0, 1.6, 0), 1)).is_empty(): global_position = p; reset_physics_interpolation(); return
+	global_position = Director.street(global_position) + Vector3(0, .1, 0)
 
 
 # ------------------------------------------------------------------ straight up the side of a building
@@ -1067,7 +1096,7 @@ func change() -> void:
 	suited = not suited
 	masked = suited and Game.wear() < 1.0
 	redress()
-	if suited: Game.fx.say_burst("%s!" % Game.s.hero_name.to_upper(), chest() + Vector3(0, 1.4, 0), 1.0); emote = "akimbo"; Game.bump("suitups")
+	if suited: Game.fx.say_burst("%s!" % Game.s.hero_name.to_upper(), chest() + Vector3(0, 1.4, 0), 1.0); emote = "akimbo"; Game.bump("suitups"); if local and Game.director and Game.director.now: Game.director.tracking = true
 	if suited and not masked: Game.say("This mask is torn. Repair the suit or wear another.", "bad")
 
 

@@ -7,13 +7,15 @@ var page: VBoxContainer
 var tab := 0
 var _tabs: Array[Button] = []
 var _on: Button
+var _booth: Booth
 const TOPN := {"hoodie": "Hoodie", "tee": "Tee", "shirt": "Shirt", "tie": "Shirt and tie", "blazer": "Blazer", "jacket": "Jacket", "suit": "Suit", "tank": "Tank"}
 
 
 func build() -> void:
 	dim = 1.0; closable = false; var c := make_card(1120, 640, "A new life in Metro City"); var r := Ink.row(20); r.size_flags_vertical = Control.SIZE_EXPAND_FILL; c.add_child(r)
-	var left := Ink.col(10); r.add_child(left); st = Stage3.new(Vector2i(400, 470)); left.add_child(st)
-	_on = Ink.button("Next", func() -> void: if tab < 2: _tab(tab + 1) else: _go(), 28, Ink.SUN, true); _on.custom_minimum_size.y = 60; left.add_child(_on); var v := Ink.col(12); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(v); var tb := Ink.row(8); v.add_child(tb)
+	var left := Ink.col(10); r.add_child(left); _booth = Booth.new(); left.add_child(_booth); st = Stage3.new(Vector2i(400, 430)); _booth.add_child(st); st.position.y = 30
+	var two := Ink.row(8); left.add_child(two); two.add_child(Ink.button("Back", _back, 19)); two.add_child(Ink.button("Surprise me", _dice, 19, Color("b8e0dc"))); for q: Control in two.get_children(): q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_on = Ink.button("Next", func() -> void: if tab < 2: _tab(tab + 1) else: _go(), 28, Ink.SUN, true); _on.custom_minimum_size.y = 54; left.add_child(_on); var v := Ink.col(12); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.add_child(v); var tb := Ink.row(8); v.add_child(tb)
 	for i in 3: var b := Ink.button(["You", "The other you", "Your life"][i], _tab.bind(i), 20, Ink.PAPER, true); tb.add_child(b); _tabs.append(b)
 	var sc := ScrollContainer.new(); sc.size_flags_vertical = Control.SIZE_EXPAND_FILL; sc.follow_focus = true; sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc); page = Ink.col(9); page.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(page); _tab(0)
 
@@ -48,6 +50,26 @@ func _spots() -> Array[Node]:
 	return page.find_children("*", "Button", true, false) + page.find_children("*", "LineEdit", true, false)
 
 
+func _back() -> void:
+	if tab > 0: _tab(tab - 1)
+	else: close("back")
+
+
+const FIRST := ["Alex", "Sam", "Robin", "Jo", "Casey", "Morgan", "Riley", "Quinn", "Jordan", "Noor", "Kai", "Remy", "Ash", "Lou", "Toni", "Sky"]
+const LAST := ["Reyes", "Okoro", "Lindqvist", "Park", "Haddad", "Moreau", "Castellano", "Birch", "Tanaka", "Flores", "Whitlock", "Mbeki", "Novak", "Sharma", "Gallo", "Reed"]
+const HERO := ["Highrise", "Tall Order", "Overpass", "Skylark", "Upswing", "The Fourteenth", "Daybreaker", "Vantage", "Updraft", "Longshot", "Kid Comet", "Northstar Nine", "Big Lift", "Rooftop", "Slipstream", "High Noon"]
+
+## Somebody new, on this page only.
+func _dice() -> void:
+	if tab == 0:
+		var l := Person.random_look(randi()); Game.s.body = "m" if l.body == "cm" else "f"; var n: String = "%s %s" % [FIRST.pick_random(), LAST.pick_random()]; Game.s.name = n
+		for k: String in ["skin", "hair", "hairc", "top", "topc", "bottom", "bottomc"]: Game.s.look[k] = l[k]
+		Game.s.look.extra = l.extra.slice(0, 1)
+	elif tab == 1: Game.s.hero_name = HERO.pick_random(); Game.s.suit = Rules.suits().starter.pick_random()
+	else: Game.s.path = Rules.bal().paths.keys().pick_random(); Game.s.home = ["farmhouse", "studio", "loft"].pick_random()
+	Sfx.play("page"); _tab(tab)
+
+
 func _go() -> void:
 	if (Game.s.name as String).strip_edges() == "": Game.s.name = "Alex Reyes"
 	if (Game.s.hero_name as String).strip_edges() == "": Game.s.hero_name = "Highrise"
@@ -55,7 +77,7 @@ func _go() -> void:
 
 
 func _show() -> void:
-	st.clear()
+	st.clear(); _booth.mood = tab
 	if tab == 1: st.add_cape(st.add_actor(Game.body_id(true), Parts.hero(Game.s.look, Game.suit_of(Game.s.suit), true), "akimbo", Vector3.ZERO, 8, "happy"), Game.suit_of(Game.s.suit))
 	else: st.add_actor(Game.body_id(false), Parts.civilian(Game.s.look), "idle" if tab == 0 else {"star": "photo", "college": "phone", "hero": "arms"}[Game.s.path], Vector3.ZERO, 8, "happy")
 
@@ -78,3 +100,19 @@ func _swatch(t: String, cols: Array, cur: int, f: Callable) -> void:
 
 func _card(t: String, sub: String, on: bool, f: Callable) -> void:
 	var b := Ink.button("%s\n%s" % [t, sub], func() -> void: f.call(); _tab(2), 18, Ink.SUN if on else Ink.PAPER); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; b.custom_minimum_size = Vector2(600, 66); page.add_child(b)
+
+
+## Somewhere to stand: a sunburst over the city, by day for you and by night for the other you.
+class Booth extends Control:
+	var mood := 0
+	var _t := 0.0
+	func _init() -> void: custom_minimum_size = Vector2(400, 430); clip_contents = true; mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(dt: float) -> void: _t += dt; queue_redraw()
+	func _draw() -> void:
+		var k: Array = [["9fdbe6", "b8e6ec", "5a86a8"], ["f2a02a", "ffd23f", "3a2f5a"], ["f6c79a", "fbdcb4", "8a5f7a"]][mood]; draw_rect(Rect2(Vector2.ZERO, size), Color(k[0])); var m := Vector2(size.x * .5, size.y * .62)
+		for i in 14: var a := i * TAU / 14 + _t * .05; draw_colored_polygon(PackedVector2Array([m, m + Vector2.from_angle(a) * 520, m + Vector2.from_angle(a + TAU / 28) * 520]), Color(k[1]))
+		for i in 11:
+			var h := 60.0 + absf(sin(i * 2.4 + 1.0)) * 130.0; var x := i * 38.0 - 8.0; draw_rect(Rect2(x, size.y - 46 - h, 35, h), Color(k[2]))
+			for y in int(h / 20): if (i * 7 + y * 5) % 3 != 0: draw_rect(Rect2(x + 6, size.y - 38 - h + y * 20, 8, 10), Color("ffe08a") if mood == 1 else Color(k[1])); draw_rect(Rect2(x + 21, size.y - 38 - h + y * 20, 8, 10), Color("ffe08a") if mood == 1 else Color(k[1]))
+		draw_rect(Rect2(0, size.y - 48, size.x, 48), Color("e8dcc6") if mood != 1 else Color("5a5480")); draw_line(Vector2(0, size.y - 48), Vector2(size.x, size.y - 48), Ink.LINE, 4)
+		draw_set_transform(Vector2(size.x * .5, size.y - 22), 0, Vector2(1, .22)); draw_circle(Vector2.ZERO, 78, Color(Ink.LINE, .35)); draw_set_transform(Vector2.ZERO); draw_rect(Rect2(Vector2.ZERO, size), Ink.LINE, false, 6)

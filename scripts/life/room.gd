@@ -220,7 +220,7 @@ func _tailor() -> void:
 	shell(Vector3(12, 4.4, 10), "7a4e5a", "e8cfa0", "2f5f5a")
 	words("THIMBLE & RIVET", Vector3(0, 3.75, -4.86), 0, 110, "ffd23f", 24); words("alterations, repairs, no questions", Vector3(0, 3.15, -4.86), 0, 44, "fffaf0", 12, false)
 	item(Vector3(3.2, 0, -1.0), Vector3(3.2, 1.0, .7), "7a3a2a"); bx(Vector3(3.2, 1.0, -1.0), Vector3(3.3, .07, .8), "e9e4d6"); bx(Vector3(4.2, 1.07, -1.0), Vector3(.5, .36, .24), "26202f"); bx(Vector3(3.95, 1.4, -1.0), Vector3(.12, .12, .2), "f2b632")
-	rug(Vector3(-1.4, 0, 1.0), 5.4, 3.6, "c23b5a", "ffd23f"); spot(Vector3(3.2, 0, .2), "Shop for suits", "shop"); spot(Vector3(5.0, 0, .3), "Repairs", "repair")
+	rug(Vector3(-1.4, 0, 1.0), 5.4, 3.6, "c23b5a", "ffd23f"); spot(Vector3(1.0, 0, .1), "Shop for suits", "shop"); spot(Vector3(5.0, 0, .3), "Repairs", "repair")
 	for i in 8: bx(Vector3(-5.6, .3 + (i / 4) * 1.4, -3.4 + (i % 4) * .8), Vector3(.5, .5, .62), ["d9483b", "2f8f8a", "f2b632", "8a4f9f", "35507a", "e87f3a", "5f8f4a", "c23b5a"][i])
 	bx(Vector3(-5.65, 0, -2.2), Vector3(.6, 3.0, 3.4), "7a4e2a"); solid.append(Rect2(-6, -4, .8, 3.6))
 	window(-3.5, 1.2, 2.2, 1.7); window(0, 1.4, 3, 2.2, INF, 1); lamp(Vector3(3.2, 3.2, -1)); lamp(Vector3(-2, 3.2, 1)); plant(Vector3(5.4, 0, 4.4))

@@ -3,10 +3,10 @@ class_name Chatter
 
 const NAMES := ["@bridgetroll_44", "@noodle_nadia", "@gregfromfloor9", "@metro_mags", "@pigeon.fancier", "@latte_larry", "@tamarack_tess", "@brickbybrick", "@nightbus_nat", "@quarry_kid", "@deskplant", "@oldmanwhitlock"]
 const LINES := {
-	"mugging": ["%h stopped a mugging at %w and gave the guy his sandwich back", "Three crooks folded like lawn chairs at %w. Ten out of ten"],
+	"mugging": ["%h stopped a mugging at %w and gave the guy his sandwich back", "Those crooks folded like lawn chairs at %w. Ten out of ten"],
 	"robbery": ["I was in line at the bank. The line got shorter. The robbers got horizontal", "%h just emptied a bank robbery at %w. Of robbers"],
 	"getaway": ["Getaway car did not get away. %w", "Saw %h stop a car with one hand. I can't parallel park with two"],
-	"fire": ["%h carried my neighbor down nine floors. She asked to go again", "%n people out safe at %w. My plants too, somehow"],
+	"fire": ["%h carried my neighbor down nine floors. She asked to go again", "%n out safe at %w. My plants too, somehow"],
 	"bus": ["The 14 bus stopped because %h STOOD IN FRONT OF IT", "Driver of the runaway bus says the brakes were 'mostly decorative'"],
 	"scaffold": ["Window washers at %w are fine. Windows still dirty", "%h held up a platform for so long I finished my coffee"],
 	"machine": ["Giant robot at %w. Now it's a parking obstacle", "Who keeps building these. Who is the customer"],

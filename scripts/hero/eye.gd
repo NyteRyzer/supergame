@@ -23,6 +23,7 @@ var _roll := 0.0
 var _soft := 20.0
 var _turn := Vector2.ZERO    # how fast the arrow keys are turning the view
 var _keys := false           # steering by keys: the view swings round behind you
+var _hid := false            # the hero is out of the picture because there is no room for them in it
 var _still := 0.0            # since the view was last turned by hand
 
 
@@ -129,11 +130,15 @@ func _process(dt: float) -> void:
 			var hit := get_world_3d().direct_space_state.intersect_ray(q)
 			if not hit.is_empty(): want = maxf(from.distance_to(hit.position) - .35, .7)
 		_d = want if want < _d else lerpf(_d, want, 1.0 - exp(-5.0 * dt))
-		var at := from + bs.z * _d
+		var tight := smoothstep(2.6, 1.2, _d) if not target.indoors else 0.0; var at := from + bs.z * _d
+		if tight > .01:      # no room behind: look over the shoulder from a little higher up
+			var lift := tight * .55; var top := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3(0, lift + .3, 0), 1)); at.y += lift if top.is_empty() else maxf(at.distance_to(top.position) - .3, 0.0)
 		if not target.indoors: at.y = maxf(at.y, Plan.ground(at.x, at.z) + .3)
 		elif target.room: at = target.room.camera_fit(at, _p)
 		global_position = at; global_basis = bs
 		if not _last.is_empty(): _finish(dt)
+	var hide := cine.is_empty() and _last.is_empty() and not target.indoors and _d < (1.0 if _hid else .85)
+	if hide != _hid: _hid = hide; target.tilt.visible = not hide
 	_roll = lerpf(_roll, target.bank * .15, 1.0 - exp(-5.0 * dt)); rotate_object_local(Vector3.BACK, _roll)
 	_shake = maxf(_shake - dt * 2.2, 0.0)
 	if _shake > 0.0:

@@ -349,16 +349,17 @@ func _towers(m: Mesher, d: Mesher, o: Vector3, h: float, _n: int) -> void:
 		var f := Mesher.ngon(12, 3.0); d.prism(o + Vector3(27, y + .5, 0), f, .6, Mesher.col("cfc6b8"), -1, 0, Mesher.col("5fb8c4")); d.prism(o + Vector3(-27, y + .5, 0), f, .6, Mesher.col("cfc6b8"), -1, 0, Mesher.col("5fb8c4"))
 	elif layout < 3:        # two towers on a shared podium
 		var ph := _rng.randf_range(9, 16); var pc: String = ar.pick(Arch.STONE)
-		m.box(o + Vector3(0, y, 0), Vector3(62, ph, 62), Mesher.col(pc), _rng.randi() % 3, .3, Mesher.col("b9c49a"), true, Fronts.top(4.2)); var nms := []
+		m.box(o + Vector3(0, y, 0), Vector3(62, ph, 62), Mesher.col(pc), _rng.randi() % 3, .3, Mesher.col("b9c49a"), true, Fronts.top(4.2)); var nms := []; var taken: Array[Rect2] = []
 		var big := _rng.randi() % 2; var swap := _rng.randf() < .5
 		for i in 2:
 			var s := -1.0 if i == 0 else 1.0; var hh: float = h * (_rng.randf_range(.9, 1.15) if i == big else _rng.randf_range(.45, .7)); var w := 32.0 if i == big else 24.0
 			var off := Vector3(s * 14.5, y + ph, _rng.randf_range(-9, 9))
 			if swap: off = Vector3(off.z, off.y, off.x)
-			var nm := ar.tower(m, d, o + off, w, w * _rng.randf_range(.9, 1.1), hh); towers.append([nm, o + off, hh])
+			var nm := ar.tower(m, d, o + off, w, w * _rng.randf_range(.9, 1.1), hh); towers.append([nm, o + off, hh]); taken.append(Rect2(off.x - w * .5, off.z - w * .55, w, w * 1.1).grow(2.6))
 			nms.append(nm)
 		ar.fronts(d, o + Vector3(0, y, 0), 62, 62, 4.2, "snew", true, nms)
 		for i in 5: d.put("bush", o + Vector3(_rng.randf_range(-26, 26), y + ph, (22 + _rng.randf() * 5) * [-1, 1][i % 2]), 0, 1.6)
+		_terrace(d, o + Vector3(0, y + ph, 0), taken)
 	else:                   # tower and three neighbours
 		for i in 4:
 			var sx: float = [-1.0, 1.0][i % 2]; var sz: float = [-1.0, 1.0][i / 2]; var w := 29.5
@@ -366,6 +367,24 @@ func _towers(m: Mesher, d: Mesher, o: Vector3, h: float, _n: int) -> void:
 			if i == 0:
 				var hh: float = h * _rng.randf_range(.85, 1.1); m.box(p, Vector3(w, 7, w), Mesher.col(ar.pick(Arch.STONE)), -1, 0, Mesher.col("b9c49a"), true); var nm := ar.tower(m, d, p + Vector3(0, 7, 0), w, w, hh - 7.0); towers.append([nm, p, hh]); ar.fronts(d, p, w, w, 4.2, f, true, [nm])
 			else: ar.midrise(m, d, p, w, w, _rng.randf_range(24, 52), f)
+
+
+## What people do with the flat roof between two towers: tables under parasols, planting beds, skylights and vents.
+func _terrace(d: Mesher, o: Vector3, taken: Array[Rect2]) -> void:
+	var r := RandomNumberGenerator.new(); r.seed = int(o.x * 31.0 + o.z * 7.0) + 5; var edge := Mesher.col("e9dcc0"); var full := taken.duplicate()
+	for s: float in [-1.0, 1.0]: d.box(o + Vector3(0, 0, s * 30.75), Vector3(62, .95, .5), edge); d.box(o + Vector3(s * 30.75, 0, 0), Vector3(.5, .95, 61), edge)
+	var cloth: Array = [["e8553d", "fffaf0"], ["2f8f8a", "f6ecd4"], ["f2b632", "fffaf0"], ["35507a", "f0a8b0"]][r.randi() % 4]
+	for i in 46:
+		var p := Vector2(r.randf_range(-27.5, 27.5), r.randf_range(-27.5, 27.5)); if full.any(func(q: Rect2) -> bool: return q.has_point(p)): continue
+		var at := o + Vector3(p.x, 0, p.y); var k := r.randf(); full.append(Rect2(p - Vector2(3.6, 3.6), Vector2(7.2, 7.2)))
+		if k < .42:      # a table, two stools and some shade
+			d.prism(at, Mesher.ngon(4, 2.6, PI / 4), .06, Mesher.col("c49a6c")); d.prism(at, Mesher.ngon(6, .07), 2.7, Mesher.col("fffaf0")); d.prism(at + Vector3(0, .8, 0), Mesher.ngon(8, .7), .08, Mesher.col("fffaf0"))
+			d.prism(at + Vector3(0, 2.35, 0), Mesher.ngon(8, 1.9), .12, Mesher.col(cloth[1])); d.prism(at + Vector3(0, 2.47, 0), Mesher.ngon(8, 1.9), .62, Mesher.col(cloth[0]), -1, 0, Mesher.col(cloth[0]), .08)
+			for s: float in [-1.0, 1.0]: d.box(at + Vector3(s * 1.15, .06, .2), Vector3(.45, .45, .45), Mesher.col(cloth[0]))
+		elif k < .74:    # planting
+			var l := r.randf_range(3.0, 5.2); d.box(at, Vector3(l, .7, 1.7), Mesher.col("a9683f"), -1, 0, Mesher.col("5f8f4a")); for j in 3: d.put("bush", at + Vector3((j - 1) * l * .3, .55, 0), r.randf() * 90, r.randf_range(.65, 1.0))
+		elif k < .88: d.box(at, Vector3(3.4, .7, 3.4), edge); d.prism(at + Vector3(0, .7, 0), Mesher.ngon(4, 2.1, PI / 4), 1.1, Mesher.col("8fd3e0", Mesher.GLASS), -1, 0, Mesher.col("8fd3e0", Mesher.GLASS), .1)
+		else: d.put("ac", at, 0, 1.8)
 
 
 func _mixed(m: Mesher, d: Mesher, o: Vector3, h: float) -> void:
@@ -715,10 +734,29 @@ func _park(m: Mesher, d: Mesher, o: Vector3) -> void:
 		var q := Vector3(cos(a) * r * 1.05, .15, sin(a) * r * 1.05)
 		if absf(q.x) > 4 and absf(q.z) > 4: scatter.add(["tree_a", "tree_b"][i % 2], o + q, _rng.randf() * 360, _rng.randf_range(1.0, 1.5))
 	for i in 6: scatter.add("bench", o + Basis(Vector3.UP, i * TAU / 6) * Vector3(0, .2, -15), rad_to_deg(i * TAU / 6) + 180)
+	if is_zero_approx(o.x): _founder(m, p)
+	else:      # a small jet in the other ponds
+		m.prism(p + Vector3(0, .1, 0), Mesher.ngon(10, 1.6), .7, Mesher.col("cfc4b0"), -1, 0, Mesher.col("8fdbe0")); for i in 8: var a := i * TAU / 8; m.beam(p + Vector3(0, 3.6, 0), p + Vector3(cos(a) * 1.1, 2.6, sin(a) * 1.1), .12, Mesher.col("e6f7fa")); m.beam(p + Vector3(cos(a) * 1.1, 2.6, sin(a) * 1.1), p + Vector3(cos(a) * 1.5, .8, sin(a) * 1.5), .10, Mesher.col("e6f7fa"))
+		m.beam(p + Vector3(0, .8, 0), p + Vector3(0, 3.7, 0), .22, Mesher.col("e6f7fa"))
 	for s in [0, 2]:      # an iron arch over the way in
 		var g := Transform3D(Basis(Vector3.UP, s * PI * .5), p + Basis(Vector3.UP, s * PI * .5) * Vector3(0, 0, 32.4)); var nm: String = "Founders Park" if o.is_equal_approx(Vector3(0, 0, -484 + 0.0)) or int(o.x) == 0 else ["Bell Green", "Orchard Park", "Halden Common", "Tanner Fields", "Mercer Gardens", "Pigeon Park", "Union Green"][absi(hash(o)) % 7]
 		for k: float in [-1.0, 1.0]: m.prism(g * Vector3(k * 3.6, 0, 0), Mesher.ngon(6, .28), 4.6, Mesher.col("2f4a44")); m.prism(g * Vector3(k * 3.6, 4.6, 0), Mesher.ngon(6, .42), .6, Mesher.col(GOLD))
 		var b := Signs.at(g, 0, 4.4); ar.sg.back(b, 6.6, 1.1, "2f4a44"); ar.sg.landmark(b, 7.4, 1.9, nm, "leaf", "arch", ["2f4a44", "ffe7b0", "14241f", "d9a441"], "oleo-script", "", "OPEN DAWN TO DUSK")
+
+
+## Old Constance Halden with her lantern, a raven on her arm, standing in the middle of the pond she paid for.
+func _founder(m: Mesher, p: Vector3) -> void:
+	var st := Mesher.col("e6dcc6"); var dk := Mesher.col("b9ad96"); var br := Mesher.col("4f9a86"); var lt := Mesher.col("6fb8a0"); var g := Mesher.col(GOLD)
+	m.prism(p, Mesher.ngon(8, 5.4), .8, dk, -1, 0, st, .96, true); m.prism(p + Vector3(0, .8, 0), Mesher.ngon(8, 3.4), 1.0, st, -1, 0, st, .92, true); m.prism(p + Vector3(0, 1.8, 0), Mesher.ngon(8, 2.3), 4.2, st, -1, 0, dk, .84, true); m.prism(p + Vector3(0, 6.0, 0), Mesher.ngon(8, 2.5), .5, dk, -1, 0, st, 1.0, true)
+	var q := p + Vector3(0, 6.5, 0); m.lathe(q, Mesher.ngon(10, 1.7, 0, .86), [[0.0, 1.0, 0.0], [.5, .94, 0.0], [2.6, .52, 0.0], [3.6, .40, 0.0], [4.6, .52, 0.0], [5.3, .56, 0.0], [5.7, .26, 0.0], [6.0, .20, 0.0]], br)      # gown and shoulders
+	m.lathe(q + Vector3(0, 5.95, 0), Mesher.ngon(8, .56), [[0.0, .5, 0.0], [.35, .95, 0.0], [.85, 1.0, 0.0], [1.25, .6, 0.0]], lt); m.prism(q + Vector3(0, 6.85, 0), Mesher.ngon(10, 1.05), .12, br); m.prism(q + Vector3(0, 6.95, 0), Mesher.ngon(8, .6), .7, br, -1, 0, br, .8)      # head and hat
+	m.beam(q + Vector3(.75, 5.1, 0), q + Vector3(1.5, 6.3, .7), .42, br); m.beam(q + Vector3(1.5, 6.3, .7), q + Vector3(1.6, 7.9, 1.1), .34, lt)      # the lantern, held up
+	m.prism(q + Vector3(1.6, 7.9, 1.1), Mesher.ngon(6, .5), .16, g); m.prism(q + Vector3(1.6, 8.06, 1.1), Mesher.ngon(6, .36), .8, Mesher.col("ffe7a0", Mesher.GLOW)); m.prism(q + Vector3(1.6, 8.86, 1.1), Mesher.ngon(6, .55), .5, g, -1, 0, g, .1)
+	m.beam(q + Vector3(-.75, 5.1, 0), q + Vector3(-1.5, 4.3, .5), .42, br); m.beam(q + Vector3(-1.5, 4.3, .5), q + Vector3(-1.3, 4.6, 1.5), .34, lt); m.prism(q + Vector3(-1.3, 4.7, 1.4), Mesher.ngon(6, .3, 0, 1.6), .6, Mesher.col("26324f"), -1, 0, Mesher.col("26324f"), .5); m.beam(q + Vector3(-1.3, 5.1, 1.7), q + Vector3(-1.3, 5.2, 2.3), .2, g)
+	for i in 8:      # water from under her feet
+		var a := i * TAU / 8 + .2; var last := p + Vector3(cos(a) * 2.6, 1.9, sin(a) * 2.6)
+		for k in range(1, 5): var t := k / 4.0; var r := 2.6 + t * 5.0; var n := p + Vector3(cos(a) * r, 1.9 + sin(t * PI) * 1.7 - t * 1.75, sin(a) * r); m.beam(last, n, .16 - t * .05, Mesher.col("dff4f8")); last = n
+	ar.sg.plain("CONSTANCE HALDEN", "limelight", p + Vector3(0, 4.3, 2.06), 0, .42, "7a4a1f", "fff6dc", 3.2, .06)
 
 
 func _city_hall(m: Mesher, d: Mesher, o: Vector3) -> void:

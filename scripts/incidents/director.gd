@@ -23,6 +23,7 @@ func _physics_process(dt: float) -> void:
 	next -= dt * (1.0 if x > -1500.0 else .5)                 # and not much does in Tamarack
 	if next <= 0.0:
 		if x < -1500.0: call_out("mugging", _in_town())
+		elif Game.s.tut < 4: call_out("mugging", Plan.sidewalk_near(Game.hero.global_position + Vector3(120, 0, 90)))      # the first one is close by and simple
 		else: call_out(Rules.pick_incident(randf(), recent, int(Game.s.saves)))
 
 
@@ -71,7 +72,7 @@ func call_out(kind: String, at := Vector3.INF) -> Incident:
 	if i.time <= .02: i.queue_free(); now = null; next = 1.0; return null      # nowhere suitable for this one
 	if not kind.begins_with("raid"): recent.append(kind)
 	if recent.size() > 3: recent.pop_front()
-	tracking = Game.s.path == "hero" or Game.hero.suited
+	tracking = Game.s.path == "hero" or Game.hero.suited or Game.s.tut < 4
 	called.emit(i); Sfx.play("scanner"); Net.called(i, 0)
 	return i
 

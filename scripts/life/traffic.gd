@@ -5,7 +5,7 @@ extends Node3D
 const LANE := 2.3
 var cars: Array[Car] = []
 var proxies := {}             # scenery id to Car
-var count := 15
+var count := 17
 var _t := 0.0
 var clock := 0.0              # seconds into the traffic lights' round
 
@@ -84,7 +84,7 @@ func _fill() -> void:
 	if f.x < -960.0:
 		if absf(f.z - Plan.HIGHWAY_Z) < 260.0 and f.x > Plan.TOWN.x + 300.0 and n < 6: _spawn_highway(f)
 		return
-	if n >= count or not Plan.in_city(f): return
+	if n >= int(count * [.7, 1.0, 1.4][clampi(Game.opts.quality, 0, 2)]) or not Plan.in_city(f): return
 	for tries in 4:
 		var i := floori(f.x / Plan.PITCH) + randi_range(-2, 1); var j := floori(f.z / Plan.PITCH) + randi_range(-2, 1)
 		var d: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][randi() % 4]

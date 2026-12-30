@@ -36,7 +36,7 @@ func _tile(id: String) -> Button:
 
 func choose(id: String) -> void:
 	at = id; var su := Game.suit_of(id); var own: bool = id in Game.s.owned; st.clear(); st.add_cape(st.add_actor(Game.body_id(true), Parts.hero(Game.s.look, su, true), "akimbo", Vector3.ZERO, 0, "happy"), su)
-	_name.text = su.name; _blurb.text = su.blurb; _money.text = "You have " + Ink.money(Game.s.money); var worn := float(Game.s.wear.get(id, 0.0)); var cost := Rules.repair_cost(worn, id, Game.s.home)
+	_name.text = su.name; _blurb.text = su.blurb; _money.text = "You have " + Ink.money(Game.s.money); var worn := float(Game.s.wear.get(id, 0.0)); var cost := Friends.repair(Rules.repair_cost(worn, id, Game.s.home))
 	_act.text = ("Wearing it" if id == Game.s.suit else "Wear this") if own else "Buy for " + Ink.money(int(su.price)); _act.disabled = id == Game.s.suit or (not own and Game.s.money < su.price); _dye.visible = own; _fix.visible = own and worn > .01 and shop; _fix.text = "Repair %d%%: %s" % [int(worn * 100), Ink.money(cost)]; _fix.disabled = Game.s.money < cost
 	if own and worn > .01 and not shop: _blurb.text += " (%d%% worn)" % int(worn * 100)
 
@@ -54,7 +54,7 @@ func dye() -> void:
 
 
 func fix() -> void:
-	var cost := Rules.repair_cost(float(Game.s.wear.get(at, 0.0)), at, Game.s.home)
+	var cost := Friends.repair(Rules.repair_cost(float(Game.s.wear.get(at, 0.0)), at, Game.s.home))
 	if Game.s.money < cost: return
 	Game.pay(-cost, "Repair"); Game.s.wear[at] = 0.0; Game.hero.set_wear(Game.wear()); Sfx.play("sew"); Game.save(); _again()
 

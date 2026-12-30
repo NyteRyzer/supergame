@@ -5,6 +5,7 @@ Base models  City, science-fiction, character and animation libraries by Quatern
              rebuilt, recoloured and combined with models made for this game
 Lettering    Bangers, copyright the Bangers project authors, SIL Open Font License 1.1
              Comic Neue, copyright the Comic Neue project authors, SIL Open Font License 1.1
+             Abril Fatface and Pirata One, copyright their project authors, SIL Open Font License 1.1
 Sign lettering
              Under the SIL Open Font License 1.1, copyright their project authors: Abril Fatface,
              Alfa Slab One, Audiowide, Black Ops One, Bungee, Bungee Inline, Bungee Shade, Chango,

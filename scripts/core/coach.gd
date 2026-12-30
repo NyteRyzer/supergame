@@ -14,12 +14,13 @@ static func tip(id: String, text: String, secs := 7.0) -> bool:
 
 static func step(dt: float) -> void:
 	_t += dt; var h := Game.hero; var k := Game.key
-	if Game.hud.hint_t > 0.0 or Game.hud.modal or h.frozen: return
+	if Game.hud.hint_t > 0.0 or Game.hud.modal or h.frozen or not Game.hud.cover.is_empty() or Game.places.first.wanted(): return
 	if _t > 1.0 and tip("move", "%s to walk, %s to look. Hold %s to run." % [k.call("move"), k.call("look"), k.call("fast")]): return
 	var kb := not Game.pad and not Game.touch
+	if h.mode == Hero.WALK and h.fast and not h.masked and h.velocity.length() > 8.0 and _t > 8.0 and tip("jog", "Out of the suit you run like anybody else. Suit up with %s to run at super speed." % k.call("suit"), 7.0): return
 	if kb and h.suited and tip("fly", "Press %s twice to fly. %s climbs, %s sinks. Hold %s to go fast, or tap it twice and hold to break the sound barrier." % [k.call("jump"), k.call("jump"), k.call("sink"), k.call("fast")], 10.0): return
 	if kb and h.mode == Hero.FLY and h.velocity.length() > 20.0 and int(Game.s.tut) >= 3 and tip("cruise", "Long way to go? %s keeps you flying forward by itself." % k.call("cruise"), 7.0): return
-	if kb and _t > 40.0 and tip("keys", "%s shows every key, and lets you change them." % k.call("keys"), 7.0): return
+	if kb and _t > 40.0 and Game.director.now == null and tip("keys", "%s shows every key, and lets you change them." % k.call("keys"), 7.0): return
 	if h.suited and tip("fly", "Press %s twice to fly. %s climbs, %s sinks, %s goes fast, and %s breaks the sound barrier." % [k.call("jump"), k.call("jump"), k.call("sink"), k.call("fast"), k.call("dodge")], 10.0): return
 	var i := Game.director.now
 	if i and i.arrived and i is Crooks and tip("fight", "%s to punch, %s for a heavy hit, %s to guard, %s to dodge." % [k.call("light"), k.call("heavy"), k.call("block"), k.call("dodge")], 9.0): return

@@ -59,8 +59,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 ## Asks something in a speech panel. Resolves to the index of the choice, or -1.
-static func ask(who: String, text: String, options: Array) -> int:
-	var s := Ask.new(); s.who = who; s.text = text; s.options = options; Game.hud.open(s)
+## id names a friend, so the card can show how well you know them.
+static func ask(who: String, text: String, options: Array, id := "") -> int:
+	var s := Ask.new(); s.who = who; s.friend = id; s.text = text; s.options = options; Game.hud.open(s)
 	var r: Variant = await s.done
 	return r if r is int else -1
 
@@ -69,14 +70,23 @@ class Ask extends Screen:
 	var who := ""
 	var text := ""
 	var options: Array = []
+	var friend := ""
+	var _words: Label
+	var _said := 0.0
+
+	## Words arrive as they are spoken. The first press shows the rest of them.
+	func _process(dt: float) -> void:
+		super(dt); if _words and _words.visible_ratio < 1.0: _said += dt * 62.0; _words.visible_characters = int(_said); if _said >= text.length(): _words.visible_ratio = 1.0
 
 	func build() -> void:
-		dim = .18
+		dim = .18 if friend == "" else .06
 		var mc := MarginContainer.new(); mc.set_anchors_preset(Control.PRESET_FULL_RECT); mc.add_theme_constant_override("margin_bottom", 44); add_child(mc); mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card = PanelContainer.new(); card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; card.size_flags_vertical = Control.SIZE_SHRINK_END; mc.add_child(card); card.custom_minimum_size.x = 640
 		var c := Ink.col(12); card.add_child(c)
-		if who != "": c.add_child(Ink.label(who.to_upper(), 26, true, Ink.TEAL))
-		c.add_child(Ink.label(text, 21, false, Ink.LINE, 610))
-		var r := Ink.row(12); r.alignment = BoxContainer.ALIGNMENT_END; c.add_child(r)
+		if who != "":
+			var top := Ink.row(12); c.add_child(top); top.add_child(Ink.label(who.to_upper(), 26, true, Ink.TEAL))
+			if friend != "": var gap := Control.new(); gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(gap); top.add_child(Friends.Hearts.new(Friends.level(friend)))
+		_words = Ink.label(text, 21, false, Ink.LINE, 610); _words.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING; _words.visible_characters = 0; c.add_child(_words)
+		var r: BoxContainer = Ink.row(12) if options.size() < 3 else Ink.col(8); r.alignment = BoxContainer.ALIGNMENT_END; c.add_child(r)
 		if options.is_empty(): options = ["Okay"]
 		for i in options.size(): r.add_child(Ink.button(options[i], close.bind(i), 19, Ink.SUN if i == 0 else Ink.PAPER))

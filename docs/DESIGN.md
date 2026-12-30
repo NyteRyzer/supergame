@@ -109,6 +109,12 @@ camera holes, and hide while a controller is in use. Graphics start at Medium on
 softens and sharpens by itself to hold the frame rate, and the graphics setting drops only when that does not help.
 Shopfronts are drawn on a second processor core while you fly toward them.
 
+## People
+
+- Eight people can become friends, in five steps from stranger to close friend. One good talk or one good text a day counts, so it follows the days and not the clicks.
+- Each friendship is worth something small and useful: better pay, more time in class, cheaper repairs, one fine torn up. None of it is needed to finish the game.
+- Up to 450 people walk the pavements. They are drawn in one go and cost almost nothing until the hero comes near, when the closest ones become full characters who can look, run, fine and be rescued.
+
 ## Names to settle before a public release
 
 "Daily Star" is a real newspaper and appears in early Superman comics, and "Metro City" is used in other games

@@ -20,6 +20,11 @@ var yaw := 0.0
 var free := true              # may be recycled by the crowd
 var from := Vector3.ZERO
 var look := {}
+var gaze := Vector3.INF      # turn the head to look here
+var who := 0                 # which look they were born with
+var number := -1             # who they are in the Throng, while they are borrowed from it
+var lane := -1.0             # how far out from the middle of the block they walk
+var mood := ""                # a face to keep on, whatever they are doing
 var _ph := randf() * 6.0
 var _t := randf() * 9.0
 var _acc := 0.0
@@ -69,7 +74,7 @@ func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 
 
 func _corner_pos(i: int) -> Vector3:
-	var c := Plan.block_center(block); var w := Plan.WALK - .6 + float(get_instance_id() % 5) * .3
+	var c := Plan.block_center(block); var w := lane if lane > 0.0 else Plan.WALK - .6 + float(get_instance_id() % 5) * .3
 	return Vector3(c.x + [-w, w, w, -w][i % 4], Plan.CURB, c.z + [-w, -w, w, w][i % 4])
 
 
@@ -77,6 +82,11 @@ func place_on(b: Vector2i, sd: int) -> void:
 	block = b; corner = sd % 4; turn = 1 if (sd / 4) % 2 == 0 else -1; speed = 1.25 + (sd % 7) * .12
 	var a := _corner_pos(corner); corner = posmod(corner + turn, 4); goal = _corner_pos(corner)
 	global_position = a.lerp(goal, fmod(sd * .137, 1.0)); state = "walk"; t = 0.0; yaw = atan2(-(goal - a).x, -(goal - a).z); rotation.y = yaw; reset_physics_interpolation()
+
+
+## Takes over from a walker in the Throng, in mid stride.
+func join(b: Vector2i, c: int, way: int, v: float, w: float, p: Vector3) -> void:
+	block = b; corner = posmod(c, 4); turn = way; speed = v; lane = w; goal = _corner_pos(corner); global_position = p; state = "walk"; t = 0.0; yaw = atan2(-(goal - p).x, -(goal - p).z); rotation = Vector3(0, yaw, 0); visible = true; reset_physics_interpolation()
 
 
 func step(dt: float) -> void:
@@ -130,6 +140,8 @@ func animate(dt: float, every: float) -> void:
 		"point": Poses.point_up(rig, _t); f = "happy"
 		"pose": rig.clip(_yp, _t)
 		_: Poses.idle(rig, _t)
+	if mood != "": f = mood
+	if gaze != Vector3.INF: var g := gaze - global_position - Vector3(0, 1.6, 0); var a := rad_to_deg(wrapf(atan2(-g.x, -g.z) - yaw, -PI, PI)); rig.torso(2, clampf(a * .3, -20, 20)); rig.head(sin(_t * 3.4) * 3.0, clampf(a * .7, -58, 58) + sin(_t * 1.1) * 3.0)
 	if f != rig._expr: rig.expression(f)
 	rig.commit(d, 12.0)
 

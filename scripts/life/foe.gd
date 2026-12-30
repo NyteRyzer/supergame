@@ -45,6 +45,10 @@ var _line: MeshInstance3D
 var _wait := 0.0
 var _mat: ShaderMaterial
 var _strafe := 1.0
+var _round := 0.0            # which way they are going round something, in radians
+var _round_t := 0.0
+var _jam := 0.0              # how long they have been getting nowhere
+var _hop: Array = []         # over something: [from, to, how high, how long, how far through]
 var _shots := 0
 var _iced: MeshInstance3D
 var _heat := 0.0
@@ -259,7 +263,7 @@ func _fall(push: Vector3) -> void:
 
 
 func _go(s: int) -> void:
-	state = s; t = 0.0
+	state = s; t = 0.0; _hop = []; _jam = 0.0
 	if s == FLUNG: _bowled.clear()
 
 
@@ -337,6 +341,7 @@ func _look_at(p: Vector3, dt: float, rate: float) -> void:
 
 func _chase(dt: float, h: Hero) -> void:
 	if h == null or h.mode == Hero.KO or h.indoors: _look_at(home, dt, 4.0); return
+	if not _hop.is_empty(): _vault(dt); return
 	var to := h.global_position - global_position; var up := to.y; to.y = 0; var d := to.length()
 	_look_at(h.global_position, dt, 7.0)
 	if d > 95.0: _go(IDLE); return
@@ -357,10 +362,34 @@ func _chase(dt: float, h: Hero) -> void:
 		if o == self or o.down: continue
 		var q := global_position - o.global_position; q.y = 0
 		if q.length() < reach + o.reach + .5: step += q.normalized() * .6
-	_gait = step.length() * c.speed; _move(step.limit_length(1.0) * c.speed * dt)
+	step = step.limit_length(1.0); _gait = step.length() * c.speed; var was := global_position; _round_t -= dt
+	if _round_t > 0.0 and step.length() > .3: step = step.rotated(Vector3.UP, _round)
+	_move(step * c.speed * dt); var got := Vector2(global_position.x - was.x, global_position.z - was.z).length()
+	_jam = _jam + dt if step.length() > .5 and got < c.speed * dt * .3 else maxf(_jam - dt * 2.0, 0.0)
+	if _jam > .16: _jam = 0.0; _find_way(_fwd() if _round_t <= 0.0 else step.normalized())
 	if c.has("fly"):
 		var ty: float = Plan.ground(global_position.x, global_position.z) + c.fly + sin(_t * 1.3) * .8 + clampf(up, 0, 60.0) * .8
 		global_position.y = lerpf(global_position.y, ty, 1.0 - exp(-2.0 * dt))
+
+
+## Something is in the way: over it if it is low enough, or round the side with more room.
+func _find_way(f: Vector3) -> void:
+	var sp := get_world_3d().direct_space_state; var p := global_position; var chest_ := p + Vector3(0, .9, 0)
+	if not metal and not c.has("fly") and sp.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 2.1, 0), p + Vector3(0, 2.1, 0) + f * 3.4, 1)).is_empty():
+		for i in 7:
+			var q := p + f * (1.4 + i * .5) + Vector3(0, 2.1, 0); var hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(q, q - Vector3(0, 3.2, 0), 1)); var y: float = hit.position.y if not hit.is_empty() else Plan.ground(q.x, q.z)
+			if absf(y - p.y) < .45: _hop = [p, Vector3(q.x, y, q.z), 1.9, .34 + .05 * i, 0.0]; Sfx.at("hop", p); return
+	var best := 0.0; var room := .8
+	for a: float in [.75, -.75, 1.25, -1.25, 1.75, -1.75, 2.4, -2.4]:
+		var g := f.rotated(Vector3.UP, a); var hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(chest_, chest_ + g * 4.0, 3)); var l: float = (4.0 if hit.is_empty() else chest_.distance_to(hit.position)) * (1.0 - absf(a) * .16) + (.5 if signf(a) == signf(_round) and _round_t > -1.0 else 0.0)
+		if l > room: room = l; best = a
+	_round = best; _round_t = .55 if best != 0.0 else 0.0
+
+
+## Hands on it and over, like anybody late for something.
+func _vault(dt: float) -> void:
+	_hop[4] = minf(_hop[4] + dt / float(_hop[3]), 1.0); var u: float = _hop[4]; global_position = (_hop[0] as Vector3).lerp(_hop[1], u) + Vector3(0, sin(u * PI) * float(_hop[2]), 0); _gait = 6.0
+	if u >= 1.0: _hop = []; Game.fx.puff(global_position, 3, Color("d8cfc4"), .5, 2.0)
 
 
 func _clear(h: Hero) -> bool:
