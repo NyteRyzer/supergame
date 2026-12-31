@@ -1,6 +1,6 @@
 class_name Throng
-extends MultiMeshInstance3D
-## The rest of the city's people, in one draw. The nearest are lent to the Crowd, which gives them bones, opinions and phones,
+extends Node3D
+## The rest of the city's people, one draw to a block, so the blocks behind you cost nothing and the far ones use simpler figures. The nearest are lent to the Crowd, which gives them bones, opinions and phones,
 ## and takes them back when you have gone.
 
 const WIDE := 5               # blocks each way
@@ -18,12 +18,19 @@ var _look := PackedInt32Array()
 var _tired := {}              # number to the time they stop running
 var _mat: ShaderMaterial
 var _at := Vector2i(9999, 9999)
+var _cells: Array[MultiMeshInstance3D] = []
+var _near: ArrayMesh
+var _far: ArrayMesh
+var _out := 0                 # how many of them are about at this hour
 
 
 func _ready() -> void:
-	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/throng.gdshader"); _mat.set_shader_parameter("pal", _palette()); material_override = _mat
-	multimesh = MultiMesh.new(); multimesh.transform_format = MultiMesh.TRANSFORM_3D; multimesh.use_custom_data = true; multimesh.mesh = _body(); multimesh.instance_count = N
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF; _near = _body(); _far = _plain()
+	_mat = ShaderMaterial.new(); _mat.shader = load("res://shaders/throng.gdshader"); _mat.set_shader_parameter("pal", _palette())
+	for c in WIDE * WIDE:
+		var g := MultiMeshInstance3D.new(); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.material_override = _mat; g.custom_aabb = AABB(Vector3(-Plan.PITCH * .5, -1, -Plan.PITCH * .5), Vector3(Plan.PITCH, 4, Plan.PITCH))
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = _far; mm.instance_count = EACH; for k in EACH: mm.set_instance_transform(k, Transform3D())
+		g.multimesh = mm; add_child(g); _cells.append(g)
 	var r := RandomNumberGenerator.new(); r.seed = 77; _s.resize(N); _v.resize(N); _w.resize(N); _look.resize(N)
 	for i in N:      # the card packs these in sixteen bits, so they are kept to numbers it can hold exactly
 		_block.append(Vector2i(9999, 9999)); _s[i] = snappedf(r.randf() * 280.0, .25); _v[i] = snappedf(r.randf_range(1.1, 1.75), 1.0 / 32.0) * (1.0 if r.randf() < .5 else -1.0); _w[i] = snappedf(Plan.WALK - .7 + r.randi_range(0, 6) * .28, 1.0 / 32.0); _look[i] = r.randi() % LOOKS
@@ -32,24 +39,28 @@ func _ready() -> void:
 
 ## Keeps a square of blocks round the hero full. n is how many of them are out at this hour, 0 to 1.
 func follow(f: Vector3, n: float, dt: float) -> void:
-	clock += dt; _mat.set_shader_parameter("clock", clock); multimesh.visible_instance_count = int(N * n); visible = n > 0.0
+	clock += dt; _mat.set_shader_parameter("clock", clock); visible = n > 0.0
+	if int(N * n) != _out: _out = int(N * n); for k in _cells.size(): _cells[k].multimesh.visible_instance_count = (_out - k + _cells.size() - 1) / _cells.size()
 	var c := Plan.block_at(f); if c != _at: _at = c; _shift(c)
 	for i: int in _tired.keys(): if clock > _tired[i]: _tired.erase(i); _pace(i, snappedf(1.1 + (i % 7) * .09, 1.0 / 32.0) * signf(_v[i]))
 
 
 ## Blocks that fell behind become the ones ahead. People are numbered across the blocks, so a quiet hour thins them out evenly.
 func _shift(c: Vector2i) -> void:
-	custom_aabb = AABB(Vector3(c.x * Plan.PITCH, 0, c.y * Plan.PITCH) - Vector3(1, 0, 1) * Plan.PITCH * WIDE * .5 - Vector3(0, 1, 0), Vector3(Plan.PITCH * WIDE, 4, Plan.PITCH * WIDE))
 	for i in N:
 		var a := i % WIDE; var b := (i / WIDE) % WIDE; var lo := c - Vector2i(WIDE / 2, WIDE / 2); var at := Vector2i(lo.x + posmod(a - lo.x, WIDE), lo.y + posmod(b - lo.y, WIDE))
+		if i < _cells.size():
+			var g := _cells[i]; g.position = Plan.block_center(at) * Vector3(1, 0, 1); g.visible = _city(at); var m := _near if maxi(absi(at.x - c.x), absi(at.y - c.y)) < 2 else _far
+			if g.multimesh.mesh != m: g.multimesh.mesh = m
 		if at == _block[i]: continue
 		_block[i] = at; if lent.has(i): (lent[i] as Person).number = -1; lent.erase(i)
-		multimesh.set_instance_transform(i, Transform3D(Basis(), Plan.block_center(at) * Vector3(1, 0, 1))); _send(i)
+		_send(i)
 
 
-func _send(i: int) -> void:
-	var b := _block[i]; var there := absi(b.x) <= Plan.NX and absi(b.y) <= Plan.NZ and b.x != Plan.RIVER
-	multimesh.set_instance_custom_data(i, Color(_s[i], _v[i], _w[i], float(_look[i]) if there and not lent.has(i) else -1.0))
+static func _city(b: Vector2i) -> bool: return absi(b.x) <= Plan.NX and absi(b.y) <= Plan.NZ and b.x != Plan.RIVER
+
+
+func _send(i: int) -> void: _cells[i % _cells.size()].multimesh.set_instance_custom_data(i / _cells.size(), Color(_s[i], _v[i], _w[i], -1.0 if lent.has(i) else float(_look[i])))
 
 
 func _pace(i: int, v: float) -> void: var l := _w[i] * 8.0; _s[i] = snappedf(fposmod(_s[i] + (_v[i] - v) * clock, l), .25); _v[i] = v; _send(i)
@@ -61,13 +72,13 @@ func place(i: int) -> Vector3:
 	return Vector3(o.x, Plan.CURB, o.z) + [Vector3(a, 0, -w), Vector3(w, 0, a), Vector3(-a, 0, w), Vector3(-w, 0, -a)][k % 4]
 
 
-func out(i: int) -> bool: var b := _block[i]; return absi(b.x) <= Plan.NX and absi(b.y) <= Plan.NZ and b.x != Plan.RIVER and not lent.has(i)
+func out(i: int) -> bool: return _city(_block[i]) and not lent.has(i)
 
 
 ## Puts the nearest walker within r metres on a real pair of legs, somebody who looks like them if one is free.
 func lend(f: Vector3, r: float, free: Array[Person]) -> bool:
 	var best := -1; var who: Person = null; var far := r
-	for i in multimesh.visible_instance_count:
+	for i in _out:
 		if not out(i): continue
 		var d := place(i).distance_to(f); if d >= far: continue
 		var alike := free.filter(func(p: Person) -> bool: return p.who == _look[i]); if alike.is_empty() and d > r * .55: continue
@@ -87,7 +98,7 @@ func take(p: Person) -> void:
 ## Everybody within r of p runs the other way for a while.
 func scare(p: Vector3, r: float) -> void:
 	if not visible: return
-	for i in multimesh.visible_instance_count:
+	for i in _out:
 		if not out(i) or _tired.has(i): continue
 		var a := place(i); if a.distance_to(p) > r: continue
 		var was := _s[i]; _s[i] = fposmod(was + signf(_v[i]), _w[i] * 8.0); var ahead := place(i).distance_to(p); _s[i] = was; _tired[i] = clock + 9.0 + (i % 5)
@@ -114,6 +125,15 @@ func _body() -> ArrayMesh:
 	_lump(st, Vector3(0, 1.46, 0), .10, Vector2(.055, .055), Vector2(.055, .055), 4, 0, 0.0, false); _lump(st, Vector3(0, 1.53, -.005), .10, Vector2(.07, .08), Vector2(.10, .115), 6, 0, 0.0, false); _lump(st, Vector3(0, 1.63, -.005), .10, Vector2(.10, .115), Vector2(.098, .11), 6, 0, 0.0, false)
 	_lump(st, Vector3(0, 1.70, .012), .07, Vector2(.118, .135), Vector2(.112, .125), 6, 3, 0.0, false); _lump(st, Vector3(0, 1.77, .012), .05, Vector2(.112, .125), Vector2(.06, .07), 6, 3); _lump(st, Vector3(0, 1.56, .065), .15, Vector2(.09, .055), Vector2(.112, .075), 6, 3, 0.0, false)
 	_lump(st, Vector3(0, 1.32, .085), .42, Vector2(.12, .045), Vector2(.12, .07), 6, 8); _lump(st, Vector3(0, .56, 0), .34, Vector2(.23, .19), Vector2(.168, .115), 6, 9, 0.0, false); _lump(st, Vector3(0, 1.0, .18), .40, Vector2(.14, .075), Vector2(.12, .06), 4, 10)
+	return st.commit()
+
+
+## The same person from a hundred metres off: a quarter of the triangles.
+func _plain() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s: float in [-1.0, 1.0]: _lump(st, Vector3(s * .095, 0, 0), .90, Vector2(.055, .07), Vector2(.085, .09), 4, 2, s, false); _lump(st, Vector3(s * .245, .76, 0), .64, Vector2(.038, .045), Vector2(.06, .06), 4, 5, s, false)
+	_lump(st, Vector3(0, .84, 0), .64, Vector2(.15, .10), Vector2(.20, .11), 4, 1); _lump(st, Vector3(0, 1.48, -.005), .24, Vector2(.07, .08), Vector2(.09, .10), 4, 0, 0.0, false); _lump(st, Vector3(0, 1.66, .012), .16, Vector2(.105, .12), Vector2(.08, .09), 4, 3)
+	_lump(st, Vector3(0, 1.32, .085), .42, Vector2(.10, .04), Vector2(.10, .06), 4, 8, 0.0, false); _lump(st, Vector3(0, .56, 0), .34, Vector2(.20, .17), Vector2(.15, .10), 4, 9, 0.0, false)
 	return st.commit()
 
 

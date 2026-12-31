@@ -63,7 +63,7 @@ func _physics_process(dt: float) -> void:
 		if not rings.is_empty(): clear()
 		return
 	var h := Game.hero; _t += dt
-	if h.indoors: return
+	if h.indoors or Game.hud == null: return
 	if h.frozen or Game.hud.modal: return
 	_open += dt; Game.director.next = maxf(Game.director.next, 5.0)
 	_idle += dt      # not interested, or lost: the day goes on without it
